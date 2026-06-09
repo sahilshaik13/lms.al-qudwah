@@ -147,9 +147,10 @@ function LoginForm() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
+                data-testid="login-email-input"
               />
             </div>
-            <Button type="submit" className="w-full bg-blue-600 hover:bg-blue-700" disabled={loading}>
+            <Button type="submit" className="w-full bg-blue-600 hover:bg-blue-700" disabled={loading} data-testid="login-continue-button">
               {loading ? 'Loading...' : 'Continue'}
             </Button>
             <div className="text-center text-sm">
@@ -221,6 +222,7 @@ function LoginForm() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
+                  data-testid="login-password-input"
                 />
               </div>
             )}
@@ -272,6 +274,7 @@ function LoginForm() {
                 type="submit"
                 className="flex-1 bg-blue-600 hover:bg-blue-700"
                 disabled={loading || selectedMethod === 'passkey'}
+                data-testid="login-submit-button"
               >
                 {loading ? 'Signing in...' : 'Sign In'}
               </Button>

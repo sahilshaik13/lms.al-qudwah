@@ -185,6 +185,7 @@ export default function CoursePlayerPage(_props: CoursePlayerPageProps) {
                 <Button
                   onClick={handleLessonComplete}
                   className="bg-green-600 hover:bg-green-700"
+                  data-testid="mark-complete-button"
                 >
                   {isLessonCompleted(currentLesson.id) ? '✓ Completed' : 'Mark as Complete'}
                 </Button>
@@ -226,6 +227,7 @@ export default function CoursePlayerPage(_props: CoursePlayerPageProps) {
                       key={lesson.id}
                       type="button"
                       onClick={() => setCurrentLesson(lesson)}
+                      data-testid={`lesson-item-${lesson.id}`}
                       className={`w-full rounded-lg p-2 text-left text-sm transition-colors ${
                         currentLesson.id === lesson.id
                           ? 'bg-blue-600 text-white'

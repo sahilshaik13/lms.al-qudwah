@@ -30,7 +30,11 @@ from app.services.lesson_analytics_service import (
     record_watch_heartbeat,
     set_lesson_reaction,
 )
-from app.services.video_service import get_enrolled_course, get_lesson_embed_url
+from app.services.video_service import (
+    get_enrolled_course,
+    get_lesson_embed_url,
+    get_lesson_resume_position,
+)
 
 router = APIRouter()
 
@@ -74,6 +78,17 @@ def get_lesson_embed(
     return LessonEmbedResponse(
         **get_lesson_embed_url(db, current_user.id, course_id, lesson_id)
     )
+
+
+@router.get("/courses/{course_id}/lessons/{lesson_id}/resume-position")
+def get_lesson_resume(
+    course_id: UUID,
+    lesson_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    position = get_lesson_resume_position(db, current_user.id, course_id, lesson_id)
+    return {"position_seconds": position}
 
 
 @router.get("/{enrollment_id}/progress", response_model=List[ProgressResponse])

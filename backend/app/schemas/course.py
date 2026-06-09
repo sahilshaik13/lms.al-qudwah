@@ -178,6 +178,7 @@ class LessonPublicResponse(BaseModel):
     order_index: int
     duration_minutes: Optional[int] = None
     has_video: bool = False
+    is_preview: bool = False
     created_at: datetime
 
     class Config:

@@ -50,6 +50,10 @@ class Enrollment(Base):
 
     completed_at = Column(DateTime(timezone=True), nullable=True)
 
+    last_lesson_id = Column(UUID(as_uuid=True), ForeignKey("lessons.id"), nullable=True)
+
+    last_watched_at = Column(DateTime(timezone=True), nullable=True)
+
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
     updated_at = Column(

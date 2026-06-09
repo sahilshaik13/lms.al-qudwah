@@ -14,6 +14,11 @@ interface VideoPlayerProps {
   title: string;
   embedPath: string;
   watchPath?: string;
+  resumePath?: string;
+  /** Called when the video finishes (after optional auto-advance countdown). */
+  onEnded?: () => void;
+  /** Title of the next lesson — shown in the auto-advance overlay. */
+  nextLessonTitle?: string | null;
 }
 
 interface QualityOption {
@@ -28,20 +33,42 @@ export function VideoPlayer({
   title,
   embedPath,
   watchPath,
+  resumePath,
+  onEnded,
+  nextLessonTitle,
 }: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<Hls | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const isPlayingRef = useRef(false);
+  const resumeAppliedRef = useRef(false);
+  const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const [playerUrl, setPlayerUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [speed, setSpeed] = useState(1);
+  const [autoAdvance, setAutoAdvance] = useState<number | null>(null);
   const [qualityOptions, setQualityOptions] = useState<QualityOption[]>([
     { key: 'auto', label: 'Auto', level: -1 },
   ]);
   const [selectedQuality, setSelectedQuality] = useState<string>('auto');
+
+  // Fetch the last watched position so playback can resume where the student left off.
+  const applyResumePosition = useCallback(async () => {
+    if (resumeAppliedRef.current || !resumePath) return;
+    resumeAppliedRef.current = true;
+    try {
+      const data = await apiFetch<{ position_seconds: number }>(resumePath);
+      const video = videoRef.current;
+      const pos = data?.position_seconds ?? 0;
+      if (video && pos > 5 && (!video.duration || pos < video.duration - 5)) {
+        video.currentTime = pos;
+      }
+    } catch {
+      // Resume is best-effort — never block playback.
+    }
+  }, [resumePath]);
 
   const sendPosition = useCallback(
     async (position: number) => {
@@ -87,6 +114,8 @@ export function VideoPlayer({
     const loadEmbed = async () => {
       setLoading(true);
       setError(null);
+      resumeAppliedRef.current = false;
+      setAutoAdvance(null);
       try {
         const data = await apiFetch<{
           player_url: string;
@@ -126,6 +155,7 @@ export function VideoPlayer({
     return () => {
       isPlayingRef.current = false;
       stopPolling();
+      if (countdownRef.current) clearInterval(countdownRef.current);
       hlsRef.current?.destroy();
       hlsRef.current = null;
     };
@@ -173,6 +203,32 @@ export function VideoPlayer({
       video.load();
     };
   }, [playerUrl]);
+
+  const stopCountdown = useCallback(() => {
+    if (countdownRef.current) {
+      clearInterval(countdownRef.current);
+      countdownRef.current = null;
+    }
+    setAutoAdvance(null);
+  }, []);
+
+  const startCountdown = useCallback(() => {
+    if (!onEnded) return;
+    if (countdownRef.current) clearInterval(countdownRef.current);
+    setAutoAdvance(5);
+    countdownRef.current = setInterval(() => {
+      setAutoAdvance((prev) => {
+        if (prev === null) return null;
+        if (prev <= 1) {
+          if (countdownRef.current) clearInterval(countdownRef.current);
+          countdownRef.current = null;
+          onEnded();
+          return null;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+  }, [onEnded]);
 
   const handleSeekBy = useCallback((seconds: number) => {
     const video = videoRef.current;
@@ -224,8 +280,12 @@ export function VideoPlayer({
         controlsList="nodownload noplaybackrate noremoteplayback"
         disablePictureInPicture
         playsInline
+        onLoadedMetadata={() => {
+          void applyResumePosition();
+        }}
         onPlay={() => {
           isPlayingRef.current = true;
+          stopCountdown();
           startPolling();
         }}
         onPause={() => {
@@ -235,6 +295,7 @@ export function VideoPlayer({
         onEnded={() => {
           isPlayingRef.current = false;
           stopPolling();
+          if (onEnded) startCountdown();
         }}
         onTimeUpdate={() => {
           const video = videoRef.current;
@@ -242,7 +303,39 @@ export function VideoPlayer({
           void sendPosition(video.currentTime);
         }}
         aria-label={title}
+        data-testid="lesson-video-element"
       />
+
+      {autoAdvance !== null && (
+        <div
+          className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 bg-black/80 px-6 text-center text-white"
+          data-testid="auto-advance-overlay"
+        >
+          <p className="text-sm uppercase tracking-widest text-white/60">Up next in {autoAdvance}s</p>
+          <p className="max-w-md text-xl font-semibold">{nextLessonTitle || 'Next lesson'}</p>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                stopCountdown();
+                onEnded?.();
+              }}
+              className="rounded-full bg-white px-5 py-2 text-sm font-semibold text-black hover:bg-white/90"
+              data-testid="auto-advance-play-now"
+            >
+              Play now
+            </button>
+            <button
+              type="button"
+              onClick={stopCountdown}
+              className="rounded-full bg-white/10 px-5 py-2 text-sm font-semibold hover:bg-white/20"
+              data-testid="auto-advance-cancel"
+            >
+              Stay on this lesson
+            </button>
+          </div>
+        </div>
+      )}
       <div className="absolute bottom-2 left-2 right-2 z-10 rounded-md bg-black/70 p-2 text-xs text-white backdrop-blur">
         <div className="flex flex-wrap items-center gap-2">
           <button

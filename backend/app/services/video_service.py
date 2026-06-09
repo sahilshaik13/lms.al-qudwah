@@ -5,6 +5,8 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.models.course import Course, CourseStatus, Lesson, Section
 from app.models.enrollment import Enrollment
+from app.models.lesson_engagement import LessonWatchSession
+from app.models.enrollment import Progress
 from app.services.bunny_stream_service import get_asset_details
 from app.schemas.course import _serialize_price
 
@@ -18,6 +20,7 @@ def _lesson_to_public(lesson: Lesson) -> dict:
         "order_index": lesson.order_index,
         "duration_minutes": lesson.duration_minutes,
         "has_video": bool(lesson.video_asset_id),
+        "is_preview": bool(lesson.is_preview),
         "created_at": lesson.created_at,
     }
 
@@ -114,6 +117,66 @@ def get_lesson_embed_url(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Lesson video not found",
+        )
+
+    details = get_asset_details(lesson.video_asset_id)
+    return _lesson_embed_payload(
+        player_url=details.playback_hls_url,
+        video_id=details.video_id,
+        video_status=details.status,
+        max_height=details.max_height,
+    )
+
+
+def get_lesson_resume_position(
+    db: Session, student_id: UUID, course_id: UUID, lesson_id: UUID
+) -> int:
+    """Last watched position for a lesson (DB-backed). Powers video resume."""
+    verify_student_enrollment(db, student_id, course_id)
+
+    session = (
+        db.query(LessonWatchSession)
+        .filter(
+            LessonWatchSession.lesson_id == lesson_id,
+            LessonWatchSession.user_id == student_id,
+        )
+        .first()
+    )
+    if session and session.last_position_seconds:
+        return int(session.last_position_seconds)
+
+    # Fallback to legacy progress watch duration if no watch session exists yet.
+    progress = (
+        db.query(Progress)
+        .join(Enrollment, Progress.enrollment_id == Enrollment.id)
+        .filter(
+            Enrollment.student_id == student_id,
+            Enrollment.course_id == course_id,
+            Progress.lesson_id == lesson_id,
+        )
+        .first()
+    )
+    if progress and progress.watch_duration_seconds:
+        return int(progress.watch_duration_seconds)
+    return 0
+
+
+def get_preview_lesson_embed(db: Session, course_id: UUID, lesson_id: UUID) -> dict:
+    """Embed URL for a lesson marked is_preview — no enrollment required."""
+    lesson = (
+        db.query(Lesson)
+        .join(Section, Lesson.section_id == Section.id)
+        .filter(
+            Lesson.id == lesson_id,
+            Section.course_id == course_id,
+            Lesson.is_preview.is_(True),
+        )
+        .first()
+    )
+    if not lesson or not lesson.video_asset_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Preview not available for this lesson",
         )
 
     details = get_asset_details(lesson.video_asset_id)

@@ -41,6 +41,8 @@ class EnrollmentResponse(EnrollmentBase):
     course_id: UUID
     enrollment_date: datetime
     status: EnrollmentStatus
+    last_lesson_id: Optional[UUID] = None
+    last_watched_at: Optional[datetime] = None
     course: Optional[CourseListResponse] = None
 
     class Config:

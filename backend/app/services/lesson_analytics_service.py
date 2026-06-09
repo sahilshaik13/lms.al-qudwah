@@ -1,5 +1,6 @@
 from typing import List, Optional
 from uuid import UUID
+from datetime import datetime, timezone
 
 from fastapi import HTTPException, status
 from sqlalchemy import func
@@ -10,6 +11,7 @@ from app.models.enrollment import Enrollment, Progress
 from app.models.lesson_engagement import (
     LessonComment,
     LessonReaction,
+    LessonWatchSession,
 )
 from app.models.user import User
 from app.schemas.lesson_analytics import (
@@ -71,6 +73,32 @@ def record_watch_heartbeat(
     except Exception:
         # Storage unavailable — still update enrollment progress below
         pass
+
+    # DB source of truth for resume position + retention (replaces JSON-in-Storage reliance).
+    watch_session = (
+        db.query(LessonWatchSession)
+        .filter(
+            LessonWatchSession.lesson_id == lesson_id,
+            LessonWatchSession.user_id == user_id,
+        )
+        .first()
+    )
+    if watch_session:
+        watch_session.last_position_seconds = position_seconds
+        watch_session.total_watch_seconds = (watch_session.total_watch_seconds or 0) + 5
+    else:
+        db.add(
+            LessonWatchSession(
+                lesson_id=lesson_id,
+                user_id=user_id,
+                last_position_seconds=position_seconds,
+                total_watch_seconds=5,
+            )
+        )
+
+    # Continue-where-you-left-off: remember the last lesson watched on this enrollment.
+    enrollment.last_lesson_id = lesson_id
+    enrollment.last_watched_at = datetime.now(timezone.utc)
 
     progress = (
         db.query(Progress)

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { Course, Section, Lesson, Progress } from '@/lib/types';
@@ -62,9 +62,16 @@ export default function CoursePlayerPage(_props: CoursePlayerPageProps) {
         const progressData = await getEnrollmentProgress(studentEnrollment.id);
         setProgress(progressData);
 
-        const firstLesson = courseData.sections?.[0]?.lessons?.[0];
-        if (firstLesson) {
-          setCurrentLesson(firstLesson);
+        const orderedLessons = (courseData.sections ?? []).flatMap(
+          (s) => s.lessons ?? []
+        );
+        // Continue where you left off: resume the last watched lesson, else first.
+        const resumeLesson =
+          (studentEnrollment.last_lesson_id &&
+            orderedLessons.find((l) => l.id === studentEnrollment.last_lesson_id)) ||
+          orderedLessons[0];
+        if (resumeLesson) {
+          setCurrentLesson(resumeLesson);
         }
       } catch (error) {
         console.error('Error fetching course data:', error);
@@ -94,6 +101,26 @@ export default function CoursePlayerPage(_props: CoursePlayerPageProps) {
 
   const isLessonCompleted = (lessonId: string) => {
     return progress.some((p) => p.lesson_id === lessonId && p.is_completed);
+  };
+
+  // Flat, ordered lesson list — powers auto-advance "next lesson".
+  const orderedLessons = useMemo(
+    () => (course?.sections ?? []).flatMap((s: Section) => s.lessons ?? []),
+    [course]
+  );
+  const nextLesson = useMemo(() => {
+    if (!currentLesson) return null;
+    const idx = orderedLessons.findIndex((l) => l.id === currentLesson.id);
+    return idx >= 0 && idx < orderedLessons.length - 1
+      ? orderedLessons[idx + 1]
+      : null;
+  }, [orderedLessons, currentLesson]);
+
+  const handleLessonEnded = async () => {
+    await handleLessonComplete();
+    if (nextLesson) {
+      setCurrentLesson(nextLesson);
+    }
   };
 
   if (authLoading || loading) {
@@ -136,6 +163,9 @@ export default function CoursePlayerPage(_props: CoursePlayerPageProps) {
                 title={currentLesson.title}
                 embedPath={`/student/courses/${courseId}/lessons/${currentLesson.id}/embed`}
                 watchPath={`/student/courses/${courseId}/lessons/${currentLesson.id}/watch`}
+                resumePath={`/student/courses/${courseId}/lessons/${currentLesson.id}/resume-position`}
+                onEnded={handleLessonEnded}
+                nextLessonTitle={nextLesson?.title ?? null}
               />
             ) : (
               <div className="text-center text-white">

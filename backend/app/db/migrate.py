@@ -50,6 +50,9 @@ def run_migrations() -> None:
         "ALTER TABLE progress ADD COLUMN IF NOT EXISTS watch_duration_seconds INTEGER DEFAULT 0",
         "ALTER TABLE progress ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW()",
         "ALTER TABLE progress ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW()",
+        # Continue-where-you-left-off: remember the last lesson a student watched.
+        "ALTER TABLE enrollments ADD COLUMN IF NOT EXISTS last_lesson_id UUID REFERENCES lessons(id) ON DELETE SET NULL",
+        "ALTER TABLE enrollments ADD COLUMN IF NOT EXISTS last_watched_at TIMESTAMPTZ",
         """
         CREATE TABLE IF NOT EXISTS lesson_reactions (
             id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -80,6 +83,16 @@ def run_migrations() -> None:
             created_at TIMESTAMPTZ DEFAULT NOW()
         )
         """,
+        # ---- Performance indexes (P4 #25) — speed up dashboard, progress, catalog ----
+        "CREATE INDEX IF NOT EXISTS idx_enrollments_student ON enrollments(student_id)",
+        "CREATE INDEX IF NOT EXISTS idx_enrollments_course ON enrollments(course_id)",
+        "CREATE INDEX IF NOT EXISTS idx_progress_enrollment ON progress(enrollment_id)",
+        "CREATE INDEX IF NOT EXISTS idx_progress_lesson ON progress(lesson_id)",
+        "CREATE INDEX IF NOT EXISTS idx_lessons_section ON lessons(section_id, order_index)",
+        "CREATE INDEX IF NOT EXISTS idx_sections_course ON sections(course_id, order_index)",
+        "CREATE INDEX IF NOT EXISTS idx_courses_status_created ON courses(status, created_at DESC)",
+        "CREATE INDEX IF NOT EXISTS idx_lesson_reactions_lesson ON lesson_reactions(lesson_id)",
+        "CREATE INDEX IF NOT EXISTS idx_lesson_comments_lesson ON lesson_comments(lesson_id, created_at DESC)",
     ]
 
     with engine.begin() as conn:

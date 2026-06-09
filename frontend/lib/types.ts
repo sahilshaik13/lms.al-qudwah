@@ -62,6 +62,7 @@ export interface Lesson {
   video_max_height?: number | null;
   /** Public / enrolled curriculum */
   has_video?: boolean;
+  is_preview?: boolean;
 }
 
 export interface Enrollment {
@@ -70,6 +71,8 @@ export interface Enrollment {
   course_id: string;
   enrollment_date: string;
   status: 'active' | 'completed';
+  last_lesson_id?: string | null;
+  last_watched_at?: string | null;
   courses?: Course;
 }
 

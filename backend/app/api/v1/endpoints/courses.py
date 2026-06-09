@@ -84,7 +84,7 @@ from app.services.course_service import (
 
 )
 
-from app.services.video_service import course_to_public_detail, get_admin_lesson_embed
+from app.services.video_service import course_to_public_detail, get_admin_lesson_embed, get_preview_lesson_embed
 from app.services import analytics_cache
 from app.schemas.lesson_analytics import LessonAnalyticsResponse
 from app.services.storage_service import upload_course_thumbnail as upload_thumbnail_to_storage
@@ -157,6 +157,19 @@ def get_published_course_detail(course_id: UUID, db: Session = Depends(get_db)):
     if not course:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course not found")
     return course_to_public_detail(course)
+
+
+@router.get(
+    "/public/{course_id}/lessons/{lesson_id}/preview-embed",
+    response_model=LessonEmbedResponse,
+)
+def get_public_preview_embed(
+    course_id: UUID,
+    lesson_id: UUID,
+    db: Session = Depends(get_db),
+):
+    """Embed URL for a free preview lesson — no authentication/enrollment required."""
+    return LessonEmbedResponse(**get_preview_lesson_embed(db, course_id, lesson_id))
 
 
 

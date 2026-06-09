@@ -1,7 +1,7 @@
 // FastAPI data layer - replaces Supabase direct calls
 import { apiFetch, UserResponse } from "./api-client";
 import { getApiBaseUrl } from "./backend-health";
-import { ApiError, getStoredToken, clearStoredSession } from "./auth-session";
+import { ApiError, clearStoredSession } from "./auth-session";
 import {
   Course,
   Enrollment,
@@ -54,8 +54,11 @@ export async function getAdminCourse(courseId: string): Promise<Course> {
 
 // Enrollment endpoints
 export async function getStudentEnrollments(): Promise<Enrollment[]> {
-  const enrollments = await apiFetch<Enrollment[]>("/student/my-enrollments");
-  return enrollments;
+  const enrollments = await apiFetch<(Enrollment & { course?: Enrollment["courses"] })[]>(
+    "/student/my-enrollments"
+  );
+  // Backend returns `course` (singular); the UI expects `courses`.
+  return enrollments.map((e) => ({ ...e, courses: e.courses ?? e.course }));
 }
 
 export async function createEnrollment(courseId: string): Promise<void> {
@@ -172,7 +175,6 @@ export async function updateCourse(
 
 export async function uploadCourseThumbnail(courseId: string, file: File): Promise<Course> {
   const API_BASE_URL = getApiBaseUrl();
-  const token = getStoredToken();
 
   const formData = new FormData();
   formData.append("file", file);
@@ -180,7 +182,6 @@ export async function uploadCourseThumbnail(courseId: string, file: File): Promi
   const response = await fetch(`${API_BASE_URL}/courses/admin/${courseId}/thumbnail`, {
     method: "POST",
     credentials: "include",
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
     body: formData,
   });
 

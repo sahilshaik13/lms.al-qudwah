@@ -2,8 +2,6 @@
 import {
   ApiError,
   clearStoredSession,
-  getStoredToken,
-  setStoredToken,
 } from "./auth-session";
 import { notifyGlobalError, shouldNotifyGlobally } from "./global-errors";
 import { getApiBaseUrl } from "./backend-health";
@@ -123,8 +121,7 @@ async function refreshAuthSession(): Promise<boolean> {
           return false;
         }
         const data = (await res.json()) as { access_token?: string };
-        // Keep the localStorage token in sync so the Supabase realtime client uses a fresh token.
-        if (data.access_token) setStoredToken(data.access_token);
+        void data;
         return true;
       } catch {
         return false;
@@ -159,16 +156,12 @@ async function requestWithRefresh<T>(
   suppressGlobalError: boolean,
   isRetry: boolean
 ): Promise<T> {
-  const token = getStoredToken();
-
+  // Cookie-only auth: the httpOnly access_token cookie is sent via credentials:'include'.
+  // No bearer token is read from JS (the token is not accessible to JavaScript).
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     ...((fetchOptions.headers as Record<string, string>) || {}),
   };
-
-  if (token) {
-    headers["Authorization"] = `Bearer ${token}`;
-  }
 
   const method = (fetchOptions.method || "GET").toUpperCase();
   const url = `${getApiBaseUrl()}${endpoint}`;

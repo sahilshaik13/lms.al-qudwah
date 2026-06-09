@@ -68,3 +68,6 @@ temp/
 # TypeScript
 tsconfig.tsbuildinfo
 frontend/tsconfig.tsbuildinfo
+*.env
+credentials.json
+.credentials

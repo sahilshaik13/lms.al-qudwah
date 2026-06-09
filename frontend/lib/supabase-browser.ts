@@ -15,6 +15,12 @@ export function getSupabaseBrowserClient(accessToken: string | null): SupabaseCl
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !anonKey) return null;
 
+  // The access token is now an httpOnly cookie; JS no longer holds a real JWT
+  // (only a non-JWT session sentinel). Without a real token we cannot
+  // authenticate the browser client, so direct reads/realtime are disabled and
+  // callers fall back to the cookie-authenticated backend API.
+  if (!accessToken || !accessToken.includes('.')) return null;
+
   if (cachedClient && cachedToken === accessToken) {
     return cachedClient;
   }

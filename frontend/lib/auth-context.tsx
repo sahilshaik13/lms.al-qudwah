@@ -22,7 +22,6 @@ import {
 import {
   clearStoredSession,
   readCachedUser,
-  setStoredToken,
   sleep,
   writeCachedUser,
 } from './auth-session';
@@ -132,7 +131,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signInWithMethod = async (payload: LoginPayload) => {
     const response = await loginWithMethod(payload);
-    setStoredToken(response.access_token);
+    // The backend set httpOnly auth cookies; we only cache the (non-sensitive) user.
     const nextUser = convertUser(response.user);
     setUser(nextUser);
     writeCachedUser(nextUser);

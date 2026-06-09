@@ -3,6 +3,14 @@ import { User } from './types';
 const TOKEN_KEY = 'token';
 const USER_CACHE_KEY = 'lms:user';
 
+/**
+ * Sentinel returned by getStoredToken when a session exists. The real access
+ * token is now an httpOnly cookie that JavaScript cannot read, so we no longer
+ * persist a JWT in localStorage (removes the XSS token-theft vector). This
+ * sentinel only signals "the client believes it has a session" for UI gating.
+ */
+export const COOKIE_SESSION_SENTINEL = '__cookie_session__';
+
 export class ApiError extends Error {
   status?: number;
   isNetworkError: boolean;

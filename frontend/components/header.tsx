@@ -76,6 +76,7 @@ export function Header() {
                 onClick={signOut}
                 variant="outline"
                 size="sm"
+                data-testid="sign-out-button"
               >
                 Sign Out
               </Button>

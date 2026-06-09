@@ -7,6 +7,7 @@ import {
   readEnrollmentsCache,
   subscribeToEnrollments,
 } from '@/lib/enrollments-supabase';
+import { getStoredToken } from '@/lib/auth-session';
 import { formatApiError } from '@/lib/format-api-error';
 
 export function useStudentEnrollments(userId: string | undefined) {
@@ -18,7 +19,8 @@ export function useStudentEnrollments(userId: string | undefined) {
   const refresh = useCallback(async () => {
     if (!userId) return;
 
-    const token = localStorage.getItem('token');
+    // Cookie-based session check (sentinel present when authenticated).
+    const token = getStoredToken();
     if (!token) {
       setError('Not authenticated');
       setLoading(false);
@@ -55,7 +57,7 @@ export function useStudentEnrollments(userId: string | undefined) {
 
     refresh();
 
-    const token = localStorage.getItem('token');
+    const token = getStoredToken();
     if (!token) return;
 
     const channel = subscribeToEnrollments(userId, token, refresh);

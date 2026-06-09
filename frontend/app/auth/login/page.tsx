@@ -138,7 +138,7 @@ function LoginForm() {
         )}
 
         {phase === 'email' && (
-          <form onSubmit={handleLoadMethods} className="space-y-4">
+          <form onSubmit={handleLoadMethods} className="space-y-4" noValidate>
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
               <Input
@@ -162,7 +162,7 @@ function LoginForm() {
         )}
 
         {phase === 'method' && (
-          <form onSubmit={handleLogin} className="space-y-4">
+          <form onSubmit={handleLogin} className="space-y-4" noValidate>
             <p className="text-sm text-muted-foreground">Signing in as {email}</p>
 
             {visibleMethods.length > 1 && (

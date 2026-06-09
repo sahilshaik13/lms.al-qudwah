@@ -2,6 +2,12 @@
 
 Login is email-first: enter email → "Continue" → enter password → submit.
 
+## Owner Admin (requested)
+- Email: `sk.mohammadsahil786@gmail.com`
+- Password: `Admin@123456!`
+- Role: admin
+- Create/reset: `cd /app/backend && /root/.venv/bin/python /tmp/mkadmin.py`
+
 ## Admin (owns the seeded "Test Bunny Stream" course)
 - Email: `admin@lmsdemo.com`
 - Password: `Admin12345!`

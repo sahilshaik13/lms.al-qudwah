@@ -1,12 +1,40 @@
 from sqlalchemy.orm import Session, joinedload
+from sqlalchemy import func
 from typing import List, Optional
 from uuid import UUID
 from datetime import datetime, timezone
+from decimal import Decimal
 from app.models.enrollment import Enrollment, Progress, EnrollmentStatus
-from app.models.course import Course
+from app.models.course import Course, Lesson, Section
 from app.schemas.enrollment import EnrollmentCreate, ProgressCreate
 from app.services.analytics_cache_invalidate import invalidate_for_course
 from fastapi import HTTPException, status
+
+
+def _recompute_progress(db: Session, enrollment: Enrollment) -> None:
+    """Recalculate enrollment.progress_percentage and completion status."""
+    total_lessons = (
+        db.query(func.count(Lesson.id))
+        .join(Section, Lesson.section_id == Section.id)
+        .filter(Section.course_id == enrollment.course_id)
+        .scalar()
+        or 0
+    )
+    completed = (
+        db.query(func.count(Progress.id))
+        .filter(
+            Progress.enrollment_id == enrollment.id,
+            Progress.is_completed.is_(True),
+        )
+        .scalar()
+        or 0
+    )
+    pct = round((completed / total_lessons) * 100, 2) if total_lessons else 0
+    enrollment.progress_percentage = Decimal(str(pct))
+    if total_lessons and completed >= total_lessons:
+        enrollment.status = EnrollmentStatus.COMPLETED.value
+        if not enrollment.completed_at:
+            enrollment.completed_at = datetime.now(timezone.utc)
 
 
 def get_student_enrollments(db: Session, student_id: UUID) -> List[Enrollment]:
@@ -110,6 +138,8 @@ def mark_lesson_complete(
         if not progress.is_completed:
             progress.is_completed = True
             progress.completed_at = datetime.now(timezone.utc)
+            db.flush()
+            _recompute_progress(db, enrollment)
             db.commit()
             db.refresh(progress)
             invalidate_for_course(db, enrollment.course_id)
@@ -121,6 +151,8 @@ def mark_lesson_complete(
             completed_at=datetime.now(timezone.utc),
         )
         db.add(progress)
+        db.flush()
+        _recompute_progress(db, enrollment)
         db.commit()
         db.refresh(progress)
         invalidate_for_course(db, enrollment.course_id)

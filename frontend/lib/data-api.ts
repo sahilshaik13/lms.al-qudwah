@@ -179,6 +179,7 @@ export async function uploadCourseThumbnail(courseId: string, file: File): Promi
 
   const response = await fetch(`${API_BASE_URL}/courses/admin/${courseId}/thumbnail`, {
     method: "POST",
+    credentials: "include",
     headers: token ? { Authorization: `Bearer ${token}` } : {},
     body: formData,
   });

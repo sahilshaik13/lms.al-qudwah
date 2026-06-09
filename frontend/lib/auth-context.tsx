@@ -13,6 +13,7 @@ import {
   loginWithMethod,
   registerComplete,
   getCurrentUser,
+  logout as apiLogout,
   UserResponse,
   LoginPayload,
   SignUpPayload,
@@ -20,8 +21,6 @@ import {
 } from './api-client';
 import {
   clearStoredSession,
-  getStoredToken,
-  isStoredTokenExpired,
   readCachedUser,
   setStoredToken,
   sleep,
@@ -67,14 +66,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [sessionValidated, setSessionValidated] = useState(false);
 
   const refreshUser = useCallback(async () => {
-    const token = getStoredToken();
-    if (!token || isStoredTokenExpired(token)) {
-      clearStoredSession();
-      setUser(null);
-      setSessionValidated(false);
-      return;
-    }
-
     try {
       const userResponse = await getCurrentUser();
       const nextUser = convertUser(userResponse);
@@ -102,13 +93,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSessionValidated(false);
 
       for (let attempt = 0; attempt < 5; attempt++) {
-        if (!getStoredToken() || isStoredTokenExpired()) {
-          clearStoredSession();
-          setUser(null);
-          break;
-        }
-
         try {
+          // Cookie/refresh-driven: apiFetch transparently refreshes an expired
+          // access token via the httpOnly refresh cookie before failing.
           const userResponse = await getCurrentUser();
           const nextUser = convertUser(userResponse);
           setUser(nextUser);
@@ -157,6 +144,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signOut = async () => {
+    await apiLogout();
     clearStoredSession();
     setUser(null);
     setSessionValidated(false);

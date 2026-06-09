@@ -6,9 +6,13 @@ import { useAuth } from '@/lib/auth-context';
 import { Course, Section } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Header } from '@/components/header';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { VideoPlayer } from '@/components/video-player';
+import { Play } from 'lucide-react';
 import {
   getCourse,
   getStudentEnrollments,
@@ -32,6 +36,7 @@ export default function CourseDetailPage(_props: CourseDetailPageProps) {
   const [isEnrolled, setIsEnrolled] = useState(false);
   const [checkingEnrollment, setCheckingEnrollment] = useState(false);
   const [processing, setProcessing] = useState(false);
+  const [previewLesson, setPreviewLesson] = useState<{ id: string; title: string } | null>(null);
 
   useEffect(() => {
     if (authLoading) return;
@@ -166,6 +171,16 @@ export default function CourseDetailPage(_props: CourseDetailPageProps) {
                             <span className="text-xs">▶</span>
                           </div>
                           <span>{lesson.title}</span>
+                          {lesson.is_preview && lesson.has_video && (
+                            <button
+                              type="button"
+                              onClick={() => setPreviewLesson({ id: lesson.id, title: lesson.title })}
+                              className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700 hover:bg-blue-100"
+                              data-testid={`preview-lesson-${lesson.id}`}
+                            >
+                              <Play className="h-3 w-3" /> Preview
+                            </button>
+                          )}
                           {lesson.duration_minutes && (
                             <span className="ml-auto text-xs">
                               {lesson.duration_minutes} min
@@ -241,6 +256,26 @@ export default function CourseDetailPage(_props: CourseDetailPageProps) {
           </div>
         </div>
       </main>
+
+      <Dialog open={!!previewLesson} onOpenChange={(open) => !open && setPreviewLesson(null)}>
+        <DialogContent className="max-w-3xl p-0 overflow-hidden">
+          <DialogHeader className="px-6 pt-6">
+            <DialogTitle data-testid="preview-dialog-title">
+              Preview: {previewLesson?.title}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="aspect-video w-full bg-black">
+            {previewLesson && (
+              <VideoPlayer
+                courseId={courseId}
+                lessonId={previewLesson.id}
+                title={previewLesson.title}
+                embedPath={`/courses/public/${courseId}/lessons/${previewLesson.id}/preview-embed`}
+              />
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

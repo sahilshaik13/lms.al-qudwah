@@ -283,7 +283,7 @@ def login_user(
     password: str | None = None,
     totp_code: str | None = None,
     phone_otp: str | None = None,
-) -> tuple[str, User]:
+) -> tuple[str, str | None, User]:
     user = db.query(User).filter(User.email == email).first()
     if not user:
         raise HTTPException(
@@ -318,7 +318,7 @@ def login_user(
                 detail="Invalid or expired phone OTP",
             )
         token = create_supabase_access_token(str(user.id), user.email)
-        return token, user
+        return token, None, user
 
     if not password:
         raise HTTPException(
@@ -357,7 +357,32 @@ def login_user(
             )
 
     profile = ensure_user_profile(db, auth_response.user)
-    return auth_response.session.access_token, profile
+    return (
+        auth_response.session.access_token,
+        auth_response.session.refresh_token,
+        profile,
+    )
+
+
+def refresh_access_token(db: Session, refresh_token: str) -> tuple[str, str, User]:
+    """Exchange a Supabase refresh token for a fresh access token."""
+    supabase = get_supabase_anon()
+    try:
+        result = supabase.auth.refresh_session(refresh_token)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session expired. Please sign in again.",
+        ) from exc
+
+    if not result or not result.session or not result.user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session expired. Please sign in again.",
+        )
+
+    profile = ensure_user_profile(db, result.user)
+    return result.session.access_token, result.session.refresh_token, profile
 
 
 def send_login_phone_otp(db: Session, email: str) -> str:

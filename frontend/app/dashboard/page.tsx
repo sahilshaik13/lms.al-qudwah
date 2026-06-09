@@ -90,10 +90,15 @@ export default function DashboardPage() {
             </Card>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {enrollments.map((enrollment) => (
+              {enrollments.map((enrollment) => {
+                const pct = Math.round(enrollment.progress_percentage ?? 0);
+                const started = !!enrollment.last_watched_at;
+                const completed = pct >= 100;
+                return (
                 <Link
                   key={enrollment.id}
                   href={`/dashboard/course/${enrollment.course_id}`}
+                  data-testid={`enrollment-card-${enrollment.course_id}`}
                 >
                   <Card className="group overflow-hidden hover:shadow-lg transition-shadow h-full cursor-pointer">
                     <div className="relative h-40 bg-gradient-to-br from-blue-500 to-cyan-600 flex items-center justify-center">
@@ -102,15 +107,22 @@ export default function DashboardPage() {
                           {enrollment.courses?.title}
                         </h3>
                       </div>
+                      {completed && (
+                        <span className="absolute top-3 right-3 rounded-full bg-green-600 px-2.5 py-1 text-xs font-semibold text-white">
+                          Completed
+                        </span>
+                      )}
                     </div>
 
                     <div className="p-4 space-y-4">
                       <div className="space-y-2">
                         <div className="flex justify-between text-sm">
                           <span className="text-muted-foreground">Progress</span>
-                          <span className="font-semibold">0%</span>
+                          <span className="font-semibold" data-testid={`enrollment-progress-${enrollment.course_id}`}>
+                            {pct}%
+                          </span>
                         </div>
-                        <Progress value={0} className="h-2" />
+                        <Progress value={pct} className="h-2" />
                       </div>
 
                       <div className="space-y-1">
@@ -119,13 +131,18 @@ export default function DashboardPage() {
                         </p>
                       </div>
 
-                      <Button className="w-full bg-blue-600 hover:bg-blue-700" size="sm">
-                        Continue Learning
+                      <Button
+                        className="w-full bg-blue-600 hover:bg-blue-700"
+                        size="sm"
+                        data-testid={`resume-button-${enrollment.course_id}`}
+                      >
+                        {completed ? 'Review Course' : started ? 'Resume' : 'Start Learning'}
                       </Button>
                     </div>
                   </Card>
                 </Link>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

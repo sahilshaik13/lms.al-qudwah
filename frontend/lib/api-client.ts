@@ -3,6 +3,7 @@ import {
   ApiError,
   clearStoredSession,
   getStoredToken,
+  setStoredToken,
 } from "./auth-session";
 import { notifyGlobalError, shouldNotifyGlobally } from "./global-errors";
 import { getApiBaseUrl } from "./backend-health";
@@ -102,6 +103,62 @@ export async function apiFetch<T>(
   } = {}
 ): Promise<T> {
   const { skipAuthRedirect = true, suppressGlobalError = false, ...fetchOptions } = options;
+  return requestWithRefresh<T>(endpoint, fetchOptions, skipAuthRedirect, suppressGlobalError, false);
+}
+
+/** Dedupe concurrent refreshes so a burst of 401s triggers a single /auth/refresh. */
+let refreshPromise: Promise<boolean> | null = null;
+
+async function refreshAuthSession(): Promise<boolean> {
+  if (!refreshPromise) {
+    refreshPromise = (async () => {
+      try {
+        const res = await fetch(`${getApiBaseUrl()}/auth/refresh`, {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+        });
+        if (!res.ok) {
+          clearStoredSession();
+          return false;
+        }
+        const data = (await res.json()) as { access_token?: string };
+        // Keep the localStorage token in sync so the Supabase realtime client uses a fresh token.
+        if (data.access_token) setStoredToken(data.access_token);
+        return true;
+      } catch {
+        return false;
+      } finally {
+        // Allow a fresh refresh on the next 401 cycle.
+        setTimeout(() => {
+          refreshPromise = null;
+        }, 0);
+      }
+    })();
+  }
+  return refreshPromise;
+}
+
+export async function logout(): Promise<void> {
+  try {
+    await fetch(`${getApiBaseUrl()}/auth/logout`, {
+      method: "POST",
+      credentials: "include",
+    });
+  } catch {
+    // ignore network errors on logout
+  } finally {
+    clearStoredSession();
+  }
+}
+
+async function requestWithRefresh<T>(
+  endpoint: string,
+  fetchOptions: RequestInit,
+  skipAuthRedirect: boolean,
+  suppressGlobalError: boolean,
+  isRetry: boolean
+): Promise<T> {
   const token = getStoredToken();
 
   const headers: Record<string, string> = {
@@ -124,6 +181,7 @@ export async function apiFetch<T>(
   try {
     response = await fetch(url, {
       ...fetchOptions,
+      credentials: "include",
       headers,
     });
   } catch (error) {
@@ -136,6 +194,25 @@ export async function apiFetch<T>(
       notifyGlobalError(networkError, { source: `api:${method} ${endpoint}` });
     }
     throw networkError;
+  }
+
+  // Session expired → try a one-time silent refresh, then retry the original request.
+  if (
+    response.status === 401 &&
+    !isRetry &&
+    !endpoint.startsWith("/auth/refresh") &&
+    !endpoint.startsWith("/auth/login")
+  ) {
+    const refreshed = await refreshAuthSession();
+    if (refreshed) {
+      return requestWithRefresh<T>(
+        endpoint,
+        fetchOptions,
+        skipAuthRedirect,
+        suppressGlobalError,
+        true
+      );
+    }
   }
 
   if (!response.ok) {

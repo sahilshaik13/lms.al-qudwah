@@ -1,8 +1,9 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_active_user
+from app.api.deps import get_current_active_user, ACCESS_TOKEN_COOKIE
+from app.core.config import settings
 from app.db.base import get_db
 from app.models.user import LoginMethod, User
 from app.schemas.auth import (
@@ -22,6 +23,7 @@ from app.services.auth_service import (
     complete_password_reset,
     get_login_methods as get_login_methods_svc,
     login_user,
+    refresh_access_token,
     register_user,
     request_password_reset,
     send_login_phone_otp,
@@ -34,6 +36,58 @@ from app.services.mfa_service import (
 )
 
 router = APIRouter()
+
+REFRESH_TOKEN_COOKIE = "refresh_token"
+REFRESH_TOKEN_PATH = "/api/v1/auth"
+
+
+def _set_auth_cookies(
+    response: Response, access_token: str, refresh_token: str | None
+) -> None:
+    response.set_cookie(
+        key=ACCESS_TOKEN_COOKIE,
+        value=access_token,
+        httponly=True,
+        secure=settings.COOKIE_SECURE,
+        samesite=settings.COOKIE_SAMESITE,
+        domain=settings.COOKIE_DOMAIN,
+        max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        path="/",
+    )
+    if refresh_token:
+        response.set_cookie(
+            key=REFRESH_TOKEN_COOKIE,
+            value=refresh_token,
+            httponly=True,
+            secure=settings.COOKIE_SECURE,
+            samesite=settings.COOKIE_SAMESITE,
+            domain=settings.COOKIE_DOMAIN,
+            max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 3600,
+            path=REFRESH_TOKEN_PATH,
+        )
+
+
+def _clear_auth_cookies(response: Response) -> None:
+    response.set_cookie(
+        key=ACCESS_TOKEN_COOKIE,
+        value="",
+        max_age=0,
+        httponly=True,
+        secure=settings.COOKIE_SECURE,
+        samesite=settings.COOKIE_SAMESITE,
+        domain=settings.COOKIE_DOMAIN,
+        path="/",
+    )
+    response.set_cookie(
+        key=REFRESH_TOKEN_COOKIE,
+        value="",
+        max_age=0,
+        httponly=True,
+        secure=settings.COOKIE_SECURE,
+        samesite=settings.COOKIE_SAMESITE,
+        domain=settings.COOKIE_DOMAIN,
+        path=REFRESH_TOKEN_PATH,
+    )
 
 
 @router.post("/register", response_model=MessageResponse)
@@ -50,8 +104,8 @@ def login_methods(email: str = Query(...), db: Session = Depends(get_db)):
 
 
 @router.post("/login", response_model=Token)
-def login_json(payload: LoginRequest, db: Session = Depends(get_db)):
-    access_token, user = login_user(
+def login_json(payload: LoginRequest, response: Response, db: Session = Depends(get_db)):
+    access_token, refresh_token, user = login_user(
         db=db,
         email=payload.email,
         method=payload.method,
@@ -59,6 +113,7 @@ def login_json(payload: LoginRequest, db: Session = Depends(get_db)):
         totp_code=payload.totp_code,
         phone_otp=payload.phone_otp,
     )
+    _set_auth_cookies(response, access_token, refresh_token)
     return Token(
         access_token=access_token,
         token_type="bearer",
@@ -68,20 +123,48 @@ def login_json(payload: LoginRequest, db: Session = Depends(get_db)):
 
 @router.post("/login/form", response_model=Token)
 def login_form(
+    response: Response,
     form_data: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db),
 ):
-    access_token, user = login_user(
+    access_token, refresh_token, user = login_user(
         db=db,
         email=form_data.username,
         method=LoginMethod.EMAIL_PASSWORD,
         password=form_data.password,
     )
+    _set_auth_cookies(response, access_token, refresh_token)
     return Token(
         access_token=access_token,
         token_type="bearer",
         user=UserResponse.model_validate(user),
     )
+
+
+@router.post("/refresh", response_model=Token)
+def refresh_session(request: Request, response: Response, db: Session = Depends(get_db)):
+    refresh_token = request.cookies.get(REFRESH_TOKEN_COOKIE)
+    if not refresh_token:
+        _clear_auth_cookies(response)
+        from fastapi import HTTPException, status as http_status
+
+        raise HTTPException(
+            status_code=http_status.HTTP_401_UNAUTHORIZED,
+            detail="No refresh token. Please sign in again.",
+        )
+    access_token, new_refresh, user = refresh_access_token(db, refresh_token)
+    _set_auth_cookies(response, access_token, new_refresh)
+    return Token(
+        access_token=access_token,
+        token_type="bearer",
+        user=UserResponse.model_validate(user),
+    )
+
+
+@router.post("/logout", response_model=MessageResponse)
+def logout(response: Response):
+    _clear_auth_cookies(response)
+    return MessageResponse(message="Signed out")
 
 
 @router.post("/send-phone-otp", response_model=MessageResponse)

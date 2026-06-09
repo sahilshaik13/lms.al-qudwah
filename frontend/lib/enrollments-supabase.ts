@@ -17,6 +17,9 @@ type SupabaseEnrollmentRow = {
   course_id: string;
   enrollment_date: string;
   status: 'active' | 'completed';
+  progress_percentage: number | null;
+  last_lesson_id: string | null;
+  last_watched_at: string | null;
   courses: Enrollment['courses'] | Enrollment['courses'][] | null;
 };
 
@@ -28,6 +31,9 @@ function mapEnrollment(row: SupabaseEnrollmentRow): Enrollment {
     course_id: row.course_id,
     enrollment_date: row.enrollment_date,
     status: row.status,
+    progress_percentage: row.progress_percentage ?? 0,
+    last_lesson_id: row.last_lesson_id,
+    last_watched_at: row.last_watched_at,
     courses: course ?? undefined,
   };
 }
@@ -79,6 +85,9 @@ export async function fetchEnrollmentsFromSupabase(
       course_id,
       enrollment_date,
       status,
+      progress_percentage,
+      last_lesson_id,
+      last_watched_at,
       courses (
         id,
         title,

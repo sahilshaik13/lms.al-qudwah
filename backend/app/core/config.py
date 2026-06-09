@@ -14,6 +14,12 @@ class Settings(BaseSettings):
 
     FRONTEND_URL: str = "http://localhost:3000"
 
+    # Auth cookies (httpOnly access + refresh tokens)
+    COOKIE_SECURE: bool = True
+    COOKIE_SAMESITE: str = "lax"
+    COOKIE_DOMAIN: Optional[str] = None
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 30
+
     REQUEST_LOG_ENABLED: bool = True
     SHOW_ERROR_DETAILS: bool = True  # include exception message in 500 JSON (disable in production)
 

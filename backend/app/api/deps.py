@@ -1,18 +1,34 @@
-from fastapi import Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
+from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.db.base import get_db
 from app.models.user import User
 from app.services.auth_service import get_user_from_token
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
+ACCESS_TOKEN_COOKIE = "access_token"
+
+
+def _extract_token(request: Request) -> str:
+    """Cookie-first auth: read the httpOnly access_token cookie, fall back to
+    the Authorization: Bearer header (backward compatibility / API clients)."""
+    token = request.cookies.get(ACCESS_TOKEN_COOKIE)
+    if token:
+        return token
+    auth_header = request.headers.get("Authorization", "")
+    if auth_header.startswith("Bearer "):
+        return auth_header[7:].strip()
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Not authenticated",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
 
 
 def get_current_user(
+    request: Request,
     db: Session = Depends(get_db),
-    token: str = Depends(oauth2_scheme),
 ) -> User:
+    token = _extract_token(request)
     return get_user_from_token(db, token)
 
 

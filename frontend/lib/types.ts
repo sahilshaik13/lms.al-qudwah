@@ -71,6 +71,7 @@ export interface Enrollment {
   course_id: string;
   enrollment_date: string;
   status: 'active' | 'completed';
+  progress_percentage?: number;
   last_lesson_id?: string | null;
   last_watched_at?: string | null;
   courses?: Course;

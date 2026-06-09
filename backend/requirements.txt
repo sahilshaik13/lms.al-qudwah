@@ -1,0 +1,15 @@
+fastapi==0.115.0
+uvicorn[standard]==0.30.0
+sqlalchemy==2.0.36
+psycopg2-binary==2.9.9
+supabase==2.10.0
+pydantic==2.9.2
+pydantic-settings==2.6.0
+python-multipart==0.0.17
+typing-extensions==4.12.2
+email-validator==2.2.0
+pyotp==2.9.0
+qrcode[pil]==7.4.2
+PyJWT==2.9.0
+twilio==9.3.0
+redis==5.2.1

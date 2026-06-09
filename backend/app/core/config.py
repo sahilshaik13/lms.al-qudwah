@@ -1,0 +1,76 @@
+from pydantic_settings import BaseSettings
+from typing import Optional, Tuple
+
+
+class Settings(BaseSettings):
+    DATABASE_URL: str  # set in backend/.env — never commit real values
+
+    SUPABASE_URL: str
+    SUPABASE_ANON_KEY: str
+    SUPABASE_SERVICE_KEY: str
+    SUPABASE_JWT_SECRET: Optional[str] = None
+
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7
+
+    FRONTEND_URL: str = "http://localhost:3000"
+
+    REQUEST_LOG_ENABLED: bool = True
+    SHOW_ERROR_DETAILS: bool = True  # include exception message in 500 JSON (disable in production)
+
+    # Twilio (optional - dev mode logs OTP to console)
+    TWILIO_ACCOUNT_SID: Optional[str] = None
+    TWILIO_AUTH_TOKEN: Optional[str] = None
+    TWILIO_PHONE_NUMBER: Optional[str] = None
+    TWILIO_MESSAGING_SERVICE_SID: Optional[str] = None
+
+    # Bunny Stream (video upload/transcode/playback)
+    BUNNY_STREAM_LIBRARY_ID: Optional[str] = None
+    BUNNY_STREAM_API_KEY: Optional[str] = None
+    BUNNY_STREAM_CDN_HOSTNAME: Optional[str] = None
+    BUNNY_STREAM_WEBHOOK_SECRET: Optional[str] = None
+
+    # Redis (optional — analytics caching + rate limiting)
+    REDIS_URL: Optional[str] = None
+    REDIS_CACHE_TTL_SECONDS: int = 300
+    REDIS_CACHE_TTL_LESSON_SECONDS: int = 45
+
+    # Rate limiting (requires REDIS_URL; fails open when Redis is unavailable)
+    RATE_LIMIT_ENABLED: bool = True
+    RATE_LIMIT_WINDOW_SECONDS: int = 60
+    RATE_LIMIT_READ_REQUESTS: int = 300
+    RATE_LIMIT_WRITE_REQUESTS: int = 60
+    RATE_LIMIT_AUTH_REQUESTS: int = 15
+    RATE_LIMIT_WEBHOOK_REQUESTS: int = 500
+    RATE_LIMIT_EXEMPT_PATHS: str = "/health,/docs,/redoc,/openapi.json"
+
+    @property
+    def redis_enabled(self) -> bool:
+        return bool(self.REDIS_URL and self.REDIS_URL.strip())
+
+    @property
+    def rate_limit_enabled(self) -> bool:
+        return bool(self.RATE_LIMIT_ENABLED and self.redis_enabled)
+
+    @property
+    def rate_limit_exempt_paths(self) -> Tuple[str, ...]:
+        return tuple(
+            p.strip()
+            for p in self.RATE_LIMIT_EXEMPT_PATHS.split(",")
+            if p.strip()
+        )
+
+    @property
+    def bunny_stream_enabled(self) -> bool:
+        return bool(
+            self.BUNNY_STREAM_LIBRARY_ID
+            and self.BUNNY_STREAM_API_KEY
+            and self.BUNNY_STREAM_CDN_HOSTNAME
+        )
+
+    class Config:
+        env_file = ".env"
+        env_file_encoding = "utf-8"
+        extra = "ignore"
+
+
+settings = Settings()

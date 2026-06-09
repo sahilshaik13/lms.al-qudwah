@@ -1,259 +1,196 @@
-# Faris LMS - Learning Management System
+# lms.al-qudwah - Learning Management System
 
-A full-stack learning management system built with Next.js, Express.js, Supabase, and Stripe. Features course management, video streaming with YouTube, student progress tracking, and integrated payments.
+A full-stack learning management system with FastAPI backend and Next.js frontend.
 
-## 📋 Features (MVP)
+## 🏗️ Architecture
 
-### Student Features
-- ✅ User authentication (signup/login)
-- ✅ Browse published courses
-- ✅ Enroll in courses (free & paid)
-- ✅ Watch YouTube videos (unlisted, no URL exposure)
-- ✅ Track learning progress
-- ✅ Personal dashboard
-- ✅ Stripe payment integration
+```
+lms.al-qudwah/
+├── frontend/          # Next.js 16 + React 19 + TypeScript
+├── backend/           # FastAPI + SQLAlchemy + PostgreSQL
+├── docs/              # Documentation files
+└── README.md          # This file
+```
 
-### Admin Features
-- ✅ Create and manage courses
-- ✅ Add sections and lessons
-- ✅ Upload videos to YouTube (unlisted)
-- ✅ Publish/unpublish courses
-- ✅ View student list per course
-- ✅ Basic analytics (revenue, students, courses)
+- **Frontend**: Next.js 16 with App Router, React Server Components, Tailwind CSS, shadcn/ui
+- **Backend**: FastAPI with SQLAlchemy ORM, JWT authentication, PostgreSQL database
+- **Database**: PostgreSQL (can use Supabase or local PostgreSQL)
 
 ## 🚀 Quick Start
 
-### 1. Prerequisites
+### Prerequisites
 
-- Node.js 18+ (pnpm recommended)
-- Supabase account
-- Stripe account
+- Node.js 18+
+- Python 3.11+
+- PostgreSQL (or Supabase account)
+
+### 1. Install All Dependencies
+
+```bash
+# Install root dependencies (runs both frontend and backend)
+npm run install:all
+
+# Or install separately:
+cd frontend && npm install
+cd backend && pip install -r requirements.txt
+```
 
 ### 2. Environment Setup
 
-```bash
-cp .env.example .env.local
+**Frontend** (`frontend/.env.local`):
+```env
+NEXT_PUBLIC_API_URL=http://localhost:8000/api/v1
 ```
 
-Edit `.env.local` with your credentials:
+**Backend** — copy `backend/.env.example` → `backend/.env` and fill in Supabase, Bunny, Redis, etc. (see `docs/GETTING_STARTED.md`).
 
+### 3. Run Both Services
+
+```powershell
+# Windows (recommended)
+.\run.ps1
+
+# Or via npm (calls run.ps1)
+npm run dev
 ```
-NEXT_PUBLIC_SUPABASE_URL=your_supabase_url
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your_anon_key
-SUPABASE_SERVICE_ROLE_KEY=your_service_role_key
-NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=your_stripe_key
-STRIPE_SECRET_KEY=your_stripe_secret
-STRIPE_WEBHOOK_SECRET=your_webhook_secret
-```
 
-### 3. Supabase Setup
-
-**Important:** Follow the detailed setup guide in `SUPABASE_SETUP.md` to:
-1. Create your Supabase project
-2. Run the SQL schema in Supabase SQL Editor
-3. Set up Row Level Security (RLS) policies
-
-### 4. Install Dependencies
+Or run separately:
 
 ```bash
-pnpm install
+# Terminal 1 - Backend
+npm run dev:backend
+# Runs at http://localhost:8000
+
+# Terminal 2 - Frontend  
+npm run dev:frontend
+# Runs at http://localhost:3000
 ```
 
-### 5. Run the Application
+## 📁 Project Structure
 
-**Terminal 1 - Frontend (Next.js):**
-```bash
-pnpm dev
+### Frontend (`frontend/`)
 ```
-Opens at `http://localhost:3000`
-
-**Terminal 2 - Backend (Express.js):**
-```bash
-pnpm dev:backend
-```
-Runs at `http://localhost:5000`
-
-## 🎯 Project Structure
-
-```
-/app                          # Next.js App Router
-  /auth                       # Authentication pages
-  /courses                    # Course listing & details
-  /dashboard                  # Student dashboard
-  /admin                      # Admin panel (MVP)
-/components
-  /ui                         # shadcn components
-  header.tsx                  # Navigation header
-  hero-section.tsx            # Landing page hero
-  features-section.tsx        # Landing page features
-  footer-section.tsx          # Footer
-/lib
-  auth-context.tsx            # Auth context provider
-  supabase.ts                 # Supabase client
-  api.ts                      # API client
-  types.ts                    # TypeScript types
-  stripe.ts                   # Stripe loader
-/server
-  index.ts                    # Express backend
-/public                       # Static assets
+frontend/
+├── app/                    # Next.js App Router
+│   ├── auth/              # Login & signup pages
+│   ├── courses/           # Course catalog & details
+│   ├── dashboard/         # Student dashboard & video player
+│   └── admin/             # Admin panel
+├── components/            # React components
+│   ├── ui/               # shadcn/ui components
+│   ├── header.tsx
+│   ├── hero-section.tsx
+│   └── ...
+├── lib/                   # Utilities & API clients
+│   ├── auth-context.tsx   # Auth state management
+│   ├── api-client.ts     # FastAPI client
+│   ├── data-api.ts       # Data fetching functions
+│   └── types.ts          # TypeScript types
+├── public/               # Static assets
+└── package.json
 ```
 
-## 🎥 Setting Up YouTube Videos
-
-To use unlisted YouTube videos (prevents URL exposure):
-
-1. Upload your video to YouTube
-2. Set visibility to **"Unlisted"**
-3. Copy the video ID (format: `11-character ID`)
-4. In admin, use the full URL: `https://www.youtube.com/watch?v=VIDEO_ID`
-
-The app will embed it securely in an iframe that doesn't expose the URL.
-
-## 💳 Stripe Integration
-
-### Setup Webhook (for production)
-
-1. Go to Stripe Dashboard → Webhooks
-2. Add webhook endpoint: `https://yourdomain.com/api/webhooks/stripe`
-3. Select events: `checkout.session.completed`
-4. Copy webhook secret to `.env.local`
-
-For local testing with Stripe CLI:
-
-```bash
-stripe listen --forward-to localhost:5000/api/webhooks/stripe
+### Backend (`backend/`)
+```
+backend/
+├── app/
+│   ├── api/v1/endpoints/  # API route handlers
+│   │   ├── auth.py       # JWT login/register
+│   │   ├── courses.py    # Course CRUD
+│   │   ├── enrollments.py
+│   │   └── admin.py
+│   ├── core/             # Config & security
+│   ├── db/               # Database setup
+│   ├── models/           # SQLAlchemy models
+│   ├── schemas/          # Pydantic schemas
+│   ├── services/         # Business logic
+│   └── main.py           # FastAPI entry point
+├── requirements.txt
+└── .env
 ```
 
-## 🗄️ Database Schema
+## 📚 Documentation
 
-### Key Tables
-- **users** - Student and admin profiles
-- **courses** - Course metadata
-- **sections** - Course sections
-- **lessons** - Individual lessons with YouTube URLs
-- **enrollments** - Student course enrollments
-- **progress** - Lesson completion tracking
-- **payments** - Payment records
-- **subscriptions** - Subscription tracking
+- `docs/APP_FLOW.md` - End-to-end application flow
+- `docs/GETTING_STARTED.md` - Setup guide
+- `docs/SUPABASE_SETUP.md` - Supabase database setup
+- `docs/ROUTES_REFERENCE.md` - API routes reference
+- `backend/README.md` - Backend API documentation
 
-## 📱 Pages & Routes
+## 🔒 Security (before pushing to GitHub)
 
-### Public Routes
-- `/` - Landing page
-- `/courses` - Course catalog
-- `/courses/[id]` - Course detail
-- `/auth/login` - Login
-- `/auth/signup` - Sign up
+- **Never commit** `backend/.env`, `frontend/.env.local`, or any file with real API keys.
+- Use `backend/.env.example` and `frontend/.env.example` as templates only (placeholders, no secrets).
+- `.gitignore` blocks `.env*`, `backend/data/`, OAuth token files, and credentials JSON.
+- If a key was ever committed, **rotate it** in Supabase/Bunny/Twilio/Redis dashboards, then purge from git history.
 
-### Protected Routes (Students)
-- `/dashboard` - My learning
-- `/dashboard/course/[courseId]` - Video player
+## 🔐 Authentication Flow
 
-### Protected Routes (Admins)
-- `/admin` - Admin dashboard
-- `/admin/courses` - Course management (Phase 2)
-- `/admin/create-course` - Create course (Phase 2)
+1. User logs in via `/auth/login` page
+2. Frontend calls `POST /api/v1/auth/login`
+3. Backend validates credentials and returns JWT token
+4. Frontend stores token in `localStorage`
+5. Frontend sends `Authorization: Bearer {token}` with all API requests
+6. Backend extracts user from JWT and processes requests
 
-## 🔐 Security Features
+## 🎯 Key Features
 
-- Row Level Security (RLS) on all tables
-- JWT authentication
-- Secure password hashing (bcryptjs)
-- HTTP-only cookies for sessions
-- CORS protection
-- Stripe webhook validation
-
-## 📊 API Endpoints
-
-### Authentication
-- `POST /api/auth/register` - User signup
-- `POST /api/auth/login` - User login (Supabase handled)
-
-### Courses
-- `GET /api/courses` - List published courses
-- `GET /api/courses/:id` - Get course with sections/lessons
-- `POST /api/admin/courses` - Create course
-
-### Enrollments & Progress
-- `GET /api/student/enrollments/:studentId` - Get enrollments
-- `POST /api/progress/complete` - Mark lesson complete
-- `GET /api/enrollments/:enrollmentId/progress` - Get progress
-
-### Payments
-- `POST /api/payments/checkout` - Create checkout session
-- `POST /api/webhooks/stripe` - Stripe webhook
+### Student
+- Browse published courses
+- Enroll in free/paid courses
+- Watch Bunny Stream videos (protected playback)
+- Track progress
+- Dashboard with enrolled courses
 
 ### Admin
-- `GET /api/admin/analytics/:instructorId` - Get analytics
-- `POST /api/admin/sections` - Create section
-- `POST /api/admin/lessons` - Create lesson
-- `PATCH /api/admin/courses/:id/publish` - Publish course
+- Create courses with sections & lessons
+- Publish/unpublish courses
+- View analytics (revenue, students)
+- Manage course content
+
+## 🛠️ Development
+
+### Scripts
+
+| Command | Description |
+|---------|-------------|
+| `npm run dev` | Run frontend + backend |
+| `npm run dev:frontend` | Run frontend only |
+| `npm run dev:backend` | Run backend only |
+| `npm run build` | Build frontend for production |
+| `npm run lint` | Run ESLint |
+| `npm run install:all` | Install all dependencies |
+
+### API Documentation
+
+When backend is running:
+- **Swagger UI**: http://localhost:8000/docs
+- **ReDoc**: http://localhost:8000/redoc
+
+## 📊 Database
+
+Uses PostgreSQL with SQLAlchemy ORM. Main tables:
+- `users` - User accounts
+- `courses` - Course metadata
+- `sections` - Course sections
+- `lessons` - Individual lessons
+- `enrollments` - Student enrollments
+- `progress` - Lesson completion tracking
 
 ## 🚧 Phase 2 Features (Future)
 
 - Quiz system with grading
 - Certificate generation
-- Advanced admin dashboard (bulk uploads, analytics)
-- Subscription management UI
+- Advanced analytics
+- Subscription management
 - Email notifications
 - Discussion forums
-- Cloudflare R2 integration for video uploads
-- Advanced analytics and reporting
+- Video uploads (Bunny Stream)
 
-## 🛠️ Development Tips
+## 📝 License
 
-### Debug Mode
-Add console logs with `[v0]` prefix:
-```typescript
-console.log('[v0] Debug message:', data);
-```
-
-### Hot Reload
-- Frontend: Next.js HMR works automatically
-- Backend: nodemon watches for changes
-
-### Database Queries
-All Supabase queries use the `@supabase/supabase-js` SDK. Check `lib/supabase.ts` for client setup.
-
-## 📝 Notes
-
-- YouTube videos must be unlisted for security (prevents direct URL access)
-- For production, always use HTTPS
-- Set strong JWT_SECRET in production
-- Configure Stripe webhook endpoints for payment automation
-- RLS policies protect student data by default
-
-## 🆘 Troubleshooting
-
-**"Cannot find module '@supabase/supabase-js'"**
-- Run `pnpm install` again
-
-**"API_URL is undefined"**
-- Check `.env.local` has `NEXT_PUBLIC_API_URL=http://localhost:5000/api`
-- Restart frontend with `pnpm dev`
-
-**"Enrollment not creating"**
-- Ensure backend is running (`pnpm dev:backend`)
-- Check Supabase RLS policies in SQL editor
-- Verify student_id matches auth user ID
-
-**"Stripe checkout not working"**
-- Ensure `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` is set
-- Check network tab for API errors
-- Verify STRIPE_SECRET_KEY on backend
-
-## 📄 License
-
-MIT License - Feel free to use and modify for your projects.
-
-## 🤝 Support
-
-For issues or questions:
-1. Check `SUPABASE_SETUP.md` for detailed setup
-2. Review backend logs: `pnpm dev:backend`
-3. Check browser console for frontend errors
-4. Verify all environment variables are set
+MIT License
 
 ---
 
-**Built with ❤️ for Faris Al Hammadi**
+**Built for Al-Qudwah**

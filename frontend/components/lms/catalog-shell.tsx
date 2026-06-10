@@ -7,6 +7,7 @@ import { MaterialIcon } from '@/components/lms/material-icon';
 import { NotificationBell } from '@/components/notification-bell';
 import { STITCH_IMAGES } from '@/lib/stitch-assets';
 import { cn } from '@/lib/utils';
+import { LegalFooterLinks } from '@/components/lms/legal-footer-links';
 
 const STUDENT_NAV = [
   { href: '/dashboard', label: 'Dashboard' },
@@ -122,21 +123,11 @@ export function CatalogShell({ children, mode = 'student' }: CatalogShellProps) 
         })}
       </nav>
 
-      <footer className="bg-surface-container-lowest text-secondary font-text-sm hidden md:flex flex-col md:flex-row justify-between items-center px-margin-page py-stack-lg border-t border-outline-variant gap-gutter-grid">
-        <div className="font-text-mono text-text-lg text-primary">Al-Qudwah</div>
-        <div className="flex gap-6">
-          {['Privacy Policy', 'Terms of Service', 'Faculty', 'Contact Us'].map((l) => (
-            <span
-              key={l}
-              className="text-on-surface-variant hover:text-primary underline transition-all cursor-pointer"
-            >
-              {l}
-            </span>
-          ))}
-        </div>
-        <div className="text-on-surface-variant">
-          © {new Date().getFullYear()} Al-Qudwah. Premium Islamic Education.
-        </div>
+      <footer className="hidden items-center justify-between gap-3 border-t border-outline-variant bg-surface-container-lowest px-4 py-2 text-[11px] md:flex md:px-6">
+        <span className="shrink-0 font-text-mono uppercase tracking-wide text-primary">
+          © {new Date().getFullYear()} Al-Qudwah
+        </span>
+        <LegalFooterLinks />
       </footer>
     </div>
   );

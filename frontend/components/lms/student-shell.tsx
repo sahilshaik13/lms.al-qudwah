@@ -1,15 +1,16 @@
 'use client';
 
 import Link from 'next/link';
-import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { BrandLogo } from '@/components/lms/brand-logo';
 import { MaterialIcon } from '@/components/lms/material-icon';
+import { ProfileAvatar } from '@/components/lms/profile-avatar';
+import { resolveDisplayName } from '@/lib/profile-picture-svg';
 import { NotificationBell } from '@/components/notification-bell';
-import { STITCH_IMAGES } from '@/lib/stitch-assets';
 import { cn } from '@/lib/utils';
 import { useLearningStreak } from '@/hooks/use-learning-streak';
+import { LegalFooterLinks } from '@/components/lms/legal-footer-links';
 
 /** Nav labels/icons from student_dashboard_bilingual_premium/code.html */
 const NAV_ITEMS = [
@@ -36,7 +37,8 @@ export function StudentShell({ children, activeNav }: StudentShellProps) {
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
-  const displayName = user?.full_name?.trim() || 'Student';
+  const displayName = resolveDisplayName(user?.full_name, user?.email);
+  const roleLabel = user?.role === 'admin' ? 'Admin' : 'Student';
   const { streak } = useLearningStreak();
 
   return (
@@ -74,26 +76,19 @@ export function StudentShell({ children, activeNav }: StudentShellProps) {
           >
             <MaterialIcon name="logout" size={22} />
           </button>
-          <div className="w-8 h-8 rounded-full overflow-hidden border border-outline-variant relative">
-            <Image
-              src={STITCH_IMAGES.studentAvatar}
-              alt="Student profile"
-              fill
-              className="object-cover"
-              sizes="32px"
-            />
-          </div>
+          <ProfileAvatar
+            name={displayName}
+            email={user?.email}
+            profilePictureSvg={user?.profile_picture_svg}
+            size="sm"
+          />
         </div>
       </header>
 
       <div className="flex flex-1 pt-16 h-full">
         {/* NavigationDrawer — w-80, stitch markup */}
-        <aside className="hidden md:flex flex-col py-stack-lg bg-surface-container-low w-80 fixed left-0 top-16 bottom-0 z-40 border-r border-surface-variant shadow-xl transition-all duration-200 ease-in-out overflow-y-auto">
-          <div className="px-6 pb-stack-md mb-stack-sm border-b border-surface-variant/60">
-            <BrandLogo href="/dashboard" />
-          </div>
-
-          <nav className="flex flex-col gap-1 w-full flex-1 px-2 py-stack-sm">
+        <aside className="hidden md:flex flex-col bg-surface-container-low w-80 fixed left-0 top-16 bottom-0 z-40 border-r border-surface-variant shadow-xl transition-all duration-200 ease-in-out overflow-y-auto">
+          <nav className="flex flex-col gap-1 w-full flex-1 px-2 py-3">
             {NAV_ITEMS.map((item) => {
               const active = isActive(item.href);
               return (
@@ -114,33 +109,31 @@ export function StudentShell({ children, activeNav }: StudentShellProps) {
             })}
           </nav>
 
-          <div className="px-6 pt-stack-md border-t border-surface-variant/60 space-y-3">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-full overflow-hidden border border-primary relative shrink-0">
-                <Image
-                  src={STITCH_IMAGES.sidebarAvatar}
-                  alt={displayName}
-                  fill
-                  className="object-cover"
-                  sizes="48px"
-                />
-              </div>
-              <div className="min-w-0">
-                <h2 className="font-text-base text-text-base font-semibold text-primary truncate">
+          <div className="mt-auto border-t border-surface-variant/60 px-3 py-2">
+            <div className="flex items-center gap-2">
+              <ProfileAvatar
+                name={displayName}
+                email={user?.email}
+                profilePictureSvg={user?.profile_picture_svg}
+                size="xs"
+                className="border-primary/40"
+              />
+              <div className="min-w-0 flex-1 leading-tight">
+                <p className="truncate text-xs font-semibold text-on-surface" title={displayName}>
                   {displayName}
-                </h2>
-                <p className="font-text-sm text-text-sm text-on-surface-variant">Student Portal</p>
+                </p>
+                <p className="truncate text-[10px] text-on-surface-variant">{roleLabel}</p>
               </div>
+              <button
+                type="button"
+                onClick={() => void signOut()}
+                className="flex size-7 shrink-0 items-center justify-center rounded-md text-on-surface-variant transition-colors hover:bg-surface-variant hover:text-primary"
+                aria-label="Sign out"
+                data-testid="sign-out-sidebar"
+              >
+                <MaterialIcon name="logout" size={16} />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => void signOut()}
-              className="w-full rounded-full px-4 py-3 flex items-center gap-3 font-text-base text-text-base text-on-surface-variant hover:bg-surface-variant hover:text-tertiary transition-colors"
-              data-testid="sign-out-sidebar"
-            >
-              <MaterialIcon name="logout" size={22} />
-              <span>Sign Out</span>
-            </button>
           </div>
         </aside>
 
@@ -171,21 +164,11 @@ export function StudentShell({ children, activeNav }: StudentShellProps) {
         })}
       </nav>
 
-      {/* Footer — stitch */}
-      <footer className="bg-surface-container-lowest w-full py-stack-lg border-t border-outline-variant hidden md:flex flex-col md:flex-row justify-between items-center px-margin-page gap-gutter-grid md:ml-80 z-10 relative">
-        <div className="font-text-mono text-text-lg text-primary">
-          © {new Date().getFullYear()} Al-Qudwah. Premium Islamic Education.
-        </div>
-        <div className="flex gap-4">
-          {['Privacy Policy', 'Terms of Service', 'Faculty', 'Contact Us'].map((label) => (
-            <span
-              key={label}
-              className="font-text-sm text-text-sm text-on-surface-variant hover:text-primary underline transition-all cursor-pointer"
-            >
-              {label}
-            </span>
-          ))}
-        </div>
+      <footer className="relative z-10 hidden w-full items-center justify-between gap-3 border-t border-outline-variant bg-surface-container-lowest px-4 py-2 text-[11px] md:ml-80 md:flex md:px-6">
+        <span className="shrink-0 font-text-mono uppercase tracking-wide text-primary">
+          © {new Date().getFullYear()} Al-Qudwah
+        </span>
+        <LegalFooterLinks />
       </footer>
     </div>
   );

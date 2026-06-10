@@ -26,6 +26,7 @@ def run_migrations() -> None:
         "ALTER TABLE users ADD COLUMN IF NOT EXISTS login_phone_otp_enabled BOOLEAN DEFAULT FALSE",
         "ALTER TABLE users ADD COLUMN IF NOT EXISTS passkey_enabled BOOLEAN DEFAULT FALSE",
         "ALTER TABLE users ADD COLUMN IF NOT EXISTS primary_login_method TEXT DEFAULT 'email_password'",
+        "ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_picture_svg TEXT",
         "ALTER TABLE courses ADD COLUMN IF NOT EXISTS video_mode TEXT DEFAULT 'single'",
         "ALTER TABLE courses ADD COLUMN IF NOT EXISTS slug TEXT",
         "ALTER TABLE courses ADD COLUMN IF NOT EXISTS category TEXT",

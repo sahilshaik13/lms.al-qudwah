@@ -152,6 +152,18 @@ export default function SignUpPage() {
             required
           />
         </div>
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          By creating an account, you agree to our{' '}
+          <Link href="/terms" className="text-primary underline">
+            Terms & Conditions
+          </Link>{' '}
+          and{' '}
+          <Link href="/privacy" className="text-primary underline">
+            Privacy Policy
+          </Link>
+          .
+        </p>
+
         <Button
           type="submit"
           className="w-full bg-primary text-primary-foreground hover:bg-primary-fixed-dim font-semibold"

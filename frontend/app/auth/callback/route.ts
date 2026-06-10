@@ -1,5 +1,8 @@
-import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import { createSupabaseRouteClient } from '@/lib/supabase/server';
+
+export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
 
 function backendUrl(): string {
   return process.env.BACKEND_URL || 'http://127.0.0.1:8000';
@@ -9,12 +12,6 @@ function loginErrorRedirect(origin: string, message: string): NextResponse {
   return NextResponse.redirect(
     `${origin}/auth/login?oauth_error=${encodeURIComponent(message)}`
   );
-}
-
-function copyCookies(source: NextResponse, target: NextResponse): void {
-  source.cookies.getAll().forEach((cookie) => {
-    target.cookies.set(cookie.name, cookie.value);
-  });
 }
 
 function appendBackendCookies(backendRes: Response, target: NextResponse): void {
@@ -28,6 +25,12 @@ function appendBackendCookies(backendRes: Response, target: NextResponse): void 
   if (single) {
     target.headers.append('Set-Cookie', single);
   }
+}
+
+function mergeResponseCookies(from: NextResponse, to: NextResponse): void {
+  from.cookies.getAll().forEach((cookie) => {
+    to.cookies.set(cookie);
+  });
 }
 
 export async function GET(request: NextRequest) {
@@ -45,31 +48,15 @@ export async function GET(request: NextRequest) {
     return loginErrorRedirect(origin, 'Missing OAuth code. Please try again.');
   }
 
-  const cookieResponse = NextResponse.next();
-
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        getAll() {
-          return request.cookies.getAll();
-        },
-        setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value, options }) => {
-            cookieResponse.cookies.set(name, value, options);
-          });
-        },
-      },
-    }
-  );
+  let response = NextResponse.redirect(`${origin}/dashboard`);
+  const { supabase } = createSupabaseRouteClient(request, response);
 
   const { data, error } = await supabase.auth.exchangeCodeForSession(code);
   if (error || !data.session) {
-    return loginErrorRedirect(
-      origin,
-      error?.message || 'Could not complete Google sign-in'
-    );
+    const message =
+      error?.message ||
+      'Could not complete Google sign-in. Try again in the same browser you started from.';
+    return loginErrorRedirect(origin, message);
   }
 
   const backendRes = await fetch(`${backendUrl()}/api/v1/auth/oauth/callback`, {
@@ -107,8 +94,8 @@ export async function GET(request: NextRequest) {
       ? '/admin'
       : '/dashboard';
 
-  const response = NextResponse.redirect(`${origin}${destination}`);
-  copyCookies(cookieResponse, response);
-  appendBackendCookies(backendRes, response);
-  return response;
+  const redirectResponse = NextResponse.redirect(`${origin}${destination}`);
+  mergeResponseCookies(response, redirectResponse);
+  appendBackendCookies(backendRes, redirectResponse);
+  return redirectResponse;
 }

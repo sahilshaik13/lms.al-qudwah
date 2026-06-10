@@ -32,10 +32,21 @@ export function AuthLayout({ children, title, subtitle }: AuthLayoutProps) {
         </div>
       </main>
 
-      <footer className="relative z-10 text-center py-6 text-xs text-muted-foreground">
-        <span className="font-label text-sm text-primary tracking-wide">
+      <footer className="relative z-10 flex items-center justify-between gap-3 px-4 py-2 text-[11px] text-muted-foreground">
+        <span className="shrink-0 font-text-mono uppercase tracking-wide text-primary">
           © {new Date().getFullYear()} Al-Qudwah
         </span>
+        <div className="flex shrink-0 flex-wrap justify-end gap-x-3 gap-y-1">
+          <a href="/privacy" className="hover:text-primary">
+            Privacy
+          </a>
+          <a href="/terms" className="hover:text-primary">
+            Terms
+          </a>
+          <a href="/cookies" className="hover:text-primary">
+            Cookies
+          </a>
+        </div>
       </footer>
     </div>
   );

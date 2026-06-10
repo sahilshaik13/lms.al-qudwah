@@ -2,13 +2,12 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import Image from 'next/image';
 import { useAuth } from '@/lib/auth-context';
 import { updateUserSettings } from '@/lib/api-client';
 import { StudentShell } from '@/components/lms/student-shell';
 import { MaterialIcon } from '@/components/lms/material-icon';
+import { ProfilePictureUpload } from '@/components/lms/profile-picture-upload';
 import { PhoneInput } from '@/components/phone-input';
-import { STITCH_IMAGES } from '@/lib/stitch-assets';
 import { isValidPhoneNumber } from '@/lib/phone-utils';
 import { cn } from '@/lib/utils';
 
@@ -44,6 +43,21 @@ export default function SettingsPage() {
     () => fullName !== savedName || phoneNumber !== savedPhone,
     [fullName, phoneNumber, savedName, savedPhone]
   );
+
+  const handlePhotoChange = async (svg: string | null) => {
+    setError('');
+    setSuccess('');
+    setSaving(true);
+    try {
+      await updateUserSettings({ profile_picture_svg: svg });
+      await refreshUser();
+      setSuccess(svg ? 'Profile photo updated' : 'Profile photo removed');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to update profile photo');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const handleSave = async () => {
     if (!isDirty || saving) return;
@@ -116,30 +130,13 @@ export default function SettingsPage() {
 
       {activeTab === 'Profile' ? (
         <section className="flex flex-col gap-stack-lg max-w-xl">
-          <div className="flex flex-col items-center gap-stack-md bg-surface-container-low p-padding-card rounded-lg border border-outline-variant">
-            <div className="relative w-24 h-24 rounded-full border-2 border-primary overflow-hidden">
-              <Image
-                src={STITCH_IMAGES.settingsAvatar}
-                alt="Profile"
-                fill
-                className="object-cover"
-                sizes="96px"
-              />
-              <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity cursor-pointer">
-                <MaterialIcon name="photo_camera" size={28} className="text-white" />
-              </div>
-            </div>
-            <div className="text-center">
-              <button
-                type="button"
-                className="font-text-sm text-text-sm font-semibold text-primary hover:text-primary-container transition-colors"
-              >
-                Change Photo
-              </button>
-              <p className="font-text-xs text-text-xs text-on-surface-variant mt-1">
-                JPG, GIF or PNG. Max size of 800K
-              </p>
-            </div>
+          <div className="rounded-lg border border-outline-variant bg-surface-container-low p-padding-card">
+            <ProfilePictureUpload
+              name={fullName || user.full_name}
+              email={user.email}
+              profilePictureSvg={user.profile_picture_svg}
+              onChange={handlePhotoChange}
+            />
           </div>
 
           <form

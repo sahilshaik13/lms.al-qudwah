@@ -46,6 +46,7 @@ class UserResponse(BaseModel):
     login_phone_otp_enabled: bool = False
     passkey_enabled: bool = False
     primary_login_method: LoginMethod = LoginMethod.EMAIL_PASSWORD
+    profile_picture_svg: Optional[str] = None
 
     class Config:
         from_attributes = True
@@ -54,6 +55,7 @@ class UserResponse(BaseModel):
 class UserSettingsUpdate(BaseModel):
     full_name: Optional[str] = None
     phone_number: Optional[str] = None
+    profile_picture_svg: Optional[str] = Field(default=None, max_length=512_000)
     mfa_totp_enabled: Optional[bool] = None
     mfa_phone_otp_enabled: Optional[bool] = None
     primary_login_method: Optional[LoginMethod] = None

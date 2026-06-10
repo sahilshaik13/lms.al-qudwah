@@ -285,6 +285,31 @@ def refresh_access_token(db: Session, refresh_token: str) -> tuple[str, str, Use
     return result.session.access_token, result.session.refresh_token, profile
 
 
+def _validate_profile_picture_svg(value: str | None) -> None:
+    if value is None:
+        return
+    trimmed = value.strip()
+    if not trimmed:
+        return
+    if len(trimmed) > 512_000:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Profile picture is too large",
+        )
+    lowered = trimmed.lower()
+    if not lowered.startswith("<svg"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Profile picture must be valid SVG",
+        )
+    forbidden = ("<script", "javascript:", "onload=", "onerror=", "<foreignobject")
+    if any(token in lowered for token in forbidden):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Profile picture contains disallowed content",
+        )
+
+
 def update_user_settings(
     db: Session,
     user: User,
@@ -297,6 +322,12 @@ def update_user_settings(
         user.full_name = settings_in.full_name
     if settings_in.phone_number is not None:
         user.phone_number = settings_in.phone_number
+    if "profile_picture_svg" in settings_in.model_fields_set:
+        if settings_in.profile_picture_svg is None or not settings_in.profile_picture_svg.strip():
+            user.profile_picture_svg = None
+        else:
+            _validate_profile_picture_svg(settings_in.profile_picture_svg)
+            user.profile_picture_svg = settings_in.profile_picture_svg.strip()
 
     _apply_email_password_only(user)
     db.commit()

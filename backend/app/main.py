@@ -75,6 +75,16 @@ register_exception_handlers(app)
 app.include_router(api_router, prefix="/api/v1")
 
 
+@app.get("/")
+def root():
+    return {
+        "service": "lms.al-qudwah API",
+        "docs": "/docs",
+        "health": "/health",
+        "api": "/api/v1",
+    }
+
+
 @app.get("/health")
 def health_check():
     redis_ok = False

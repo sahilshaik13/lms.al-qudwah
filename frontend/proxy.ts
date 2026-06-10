@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { refreshSupabaseSession } from '@/lib/supabase/proxy-session';
 
 const ACCESS_TOKEN_COOKIE = 'access_token';
 const USER_ROLE_COOKIE = 'user_role';
@@ -15,11 +16,19 @@ function loginRedirect(request: NextRequest): NextResponse {
   return NextResponse.redirect(loginUrl);
 }
 
-export function proxy(request: NextRequest) {
+function mergeCookies(source: NextResponse, target: NextResponse): NextResponse {
+  source.cookies.getAll().forEach((cookie) => {
+    target.cookies.set(cookie);
+  });
+  return target;
+}
+
+export async function proxy(request: NextRequest) {
+  const supabaseResponse = await refreshSupabaseSession(request);
   const { pathname } = request.nextUrl;
 
   if (pathname.startsWith('/auth/')) {
-    return NextResponse.next();
+    return supabaseResponse;
   }
 
   const isAdminRoute = pathname.startsWith(ADMIN_PREFIX);
@@ -27,24 +36,32 @@ export function proxy(request: NextRequest) {
     isAdminRoute || PROTECTED_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 
   if (!isProtected) {
-    return NextResponse.next();
+    return supabaseResponse;
   }
 
   const accessToken = request.cookies.get(ACCESS_TOKEN_COOKIE)?.value;
   if (!accessToken) {
-    return loginRedirect(request);
+    return mergeCookies(supabaseResponse, loginRedirect(request));
   }
 
   if (isAdminRoute) {
     const role = request.cookies.get(USER_ROLE_COOKIE)?.value;
     if (role !== 'admin') {
-      return NextResponse.redirect(new URL('/dashboard', request.url));
+      return mergeCookies(
+        supabaseResponse,
+        NextResponse.redirect(new URL('/dashboard', request.url))
+      );
     }
   }
 
-  return NextResponse.next();
+  return supabaseResponse;
 }
 
 export const config = {
-  matcher: ['/dashboard/:path*', '/admin/:path*', '/settings/:path*'],
+  matcher: [
+    '/auth/:path*',
+    '/dashboard/:path*',
+    '/admin/:path*',
+    '/settings/:path*',
+  ],
 };

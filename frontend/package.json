@@ -5,6 +5,7 @@
   "packageManager": "npm@10.9.2",
   "scripts": {
     "dev": "next dev",
+    "dev:webpack": "next dev --webpack",
     "build": "next build",
     "start": "next start -p 3000 -H 0.0.0.0",
     "lint": "eslint ."
@@ -59,6 +60,8 @@
     "embla-carousel-react": "8.6.0",
     "express": "^5.2.1",
     "hls.js": "^1.6.16",
+    "imagetracerjs": "^1.2.6",
+    "import-in-the-middle": "^2.0.6",
     "input-otp": "1.4.2",
     "jsonwebtoken": "^9.0.3",
     "lucide-react": "^0.564.0",
@@ -70,6 +73,7 @@
     "react-hook-form": "^7.54.1",
     "react-resizable-panels": "^2.1.7",
     "recharts": "2.15.0",
+    "require-in-the-middle": "^8.0.1",
     "sonner": "^1.7.1",
     "stripe": "^22.1.1",
     "tailwind-merge": "^3.3.1",

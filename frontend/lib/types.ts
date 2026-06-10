@@ -3,6 +3,7 @@ export interface User {
   email: string;
   full_name: string;
   phone_number: string | null;
+  profile_picture_svg?: string | null;
   role: 'student' | 'admin';
   created_at: string;
   mfa_totp_enabled?: boolean;

@@ -189,9 +189,9 @@ Uses PostgreSQL with SQLAlchemy ORM. Main tables:
 
 ## Deploying to Vercel
 
-The Next.js app is in **`frontend/`**, not the repo root. The root `package.json` is only for local dev orchestration.
+The Next.js app is in **`frontend/`**, not the repo root.
 
-In **Vercel → Project Settings → Build & Deployment**:
+**Recommended** — in **Vercel → Project Settings → Build & Deployment**:
 
 | Setting | Value |
 |---------|--------|
@@ -199,6 +199,9 @@ In **Vercel → Project Settings → Build & Deployment**:
 | **Framework Preset** | Next.js |
 | **Build Command** | `npm run build` (default) |
 | **Install Command** | `npm install` (default) |
+| **Output Directory** | leave empty (default) |
+
+**Alternative (monorepo root)** — if Root Directory is empty, use the repo root `vercel.json` and `npm run build` from the root `package.json`. That builds `frontend/` and copies `frontend/.next` → `.next` for Vercel.
 
 Required environment variables (Vercel → Settings → Environment Variables):
 

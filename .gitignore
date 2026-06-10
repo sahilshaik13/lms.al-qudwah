@@ -15,6 +15,7 @@ backend/**/*.pyc
 # Build outputs
 .next/
 frontend/.next/
+**/.next/
 frontend/out/
 dist/
 build/

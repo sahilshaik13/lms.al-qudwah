@@ -10,11 +10,16 @@
     "dev": "powershell -ExecutionPolicy Bypass -File ./run.ps1 -NoBrowser",
     "dev:frontend": "cd frontend && npm run dev",
     "dev:backend": "cd backend && python run.py",
-    "build": "cd frontend && npm run build",
+    "build": "cd frontend && npm run build && cd .. && node scripts/sync-next-output.mjs",
     "start": "cd frontend && npm start",
     "install:all": "npm install && cd frontend && npm install && cd ../backend && pip install -r requirements.txt",
     "lint": "cd frontend && npm run lint",
     "typecheck": "cd frontend && npx tsc --noEmit"
+  },
+  "dependencies": {
+    "next": "^16.2.6",
+    "react": "^19",
+    "react-dom": "^19"
   },
   "devDependencies": {
     "concurrently": "^8.2.2"

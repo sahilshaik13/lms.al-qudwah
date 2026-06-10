@@ -11,6 +11,7 @@ import { ErrorBoundary } from '@/components/error-boundary';
 import { SearchModal } from '@/components/search-modal';
 import { CookieConsentBanner } from '@/components/lms/cookie-consent-banner';
 import { ConditionalAnalytics } from '@/components/lms/conditional-analytics';
+import { LogoutOverlay } from '@/components/lms/logout-overlay';
 
 export function AppProviders({ children }: { children: React.ReactNode }) {
   useEffect(() => {
@@ -26,6 +27,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           {children}
         </ErrorBoundary>
         <SearchModal />
+        <LogoutOverlay />
         <CookieConsentBanner />
         <ConditionalAnalytics />
         <Toaster richColors closeButton position="top-right" />

@@ -6,8 +6,10 @@ import {
   useState,
   useEffect,
   useCallback,
+  useRef,
   ReactNode,
 } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import { User } from './types';
 import {
   loginWithMethod,
@@ -39,6 +41,7 @@ interface AuthContextType {
   signOut: () => Promise<void>;
   refreshUser: () => Promise<void>;
   isAuthenticated: boolean;
+  isLoggingOut: boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -62,10 +65,16 @@ function convertUser(responseUser: UserResponse): User {
   };
 }
 
+const LOGOUT_MIN_MS = 850;
+
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const router = useRouter();
+  const pathname = usePathname();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [sessionValidated, setSessionValidated] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const loggingOutRef = useRef(false);
 
   const refreshUser = useCallback(async () => {
     try {
@@ -145,12 +154,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await signInWithMethod({ email, method: 'email_password', password });
   };
 
+  useEffect(() => {
+    if (isLoggingOut && pathname.startsWith('/auth/')) {
+      setIsLoggingOut(false);
+      loggingOutRef.current = false;
+    }
+  }, [pathname, isLoggingOut]);
+
   const signOut = async () => {
-    await apiLogout();
+    if (loggingOutRef.current) return;
+    loggingOutRef.current = true;
+    setIsLoggingOut(true);
+
+    const started = Date.now();
+    try {
+      await apiLogout();
+    } catch {
+      // still clear local session if the network call fails
+    }
+
     clearStoredSession();
     clearMemoryCache();
     setUser(null);
     setSessionValidated(false);
+
+    const elapsed = Date.now() - started;
+    if (elapsed < LOGOUT_MIN_MS) {
+      await sleep(LOGOUT_MIN_MS - elapsed);
+    }
+
+    router.replace('/auth/login');
   };
 
   return (
@@ -165,6 +198,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signOut,
         refreshUser,
         isAuthenticated: !!user && sessionValidated,
+        isLoggingOut,
       }}
     >
       {children}

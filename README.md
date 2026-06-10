@@ -187,6 +187,28 @@ Uses PostgreSQL with SQLAlchemy ORM. Main tables:
 - Discussion forums
 - Video uploads (Bunny Stream)
 
+## Deploying to Vercel
+
+The Next.js app is in **`frontend/`**, not the repo root. The root `package.json` is only for local dev orchestration.
+
+In **Vercel → Project Settings → Build & Deployment**:
+
+| Setting | Value |
+|---------|--------|
+| **Root Directory** | `frontend` |
+| **Framework Preset** | Next.js |
+| **Build Command** | `npm run build` (default) |
+| **Install Command** | `npm install` (default) |
+
+Required environment variables (Vercel → Settings → Environment Variables):
+
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+- `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` (if using paid checkout)
+- `BACKEND_URL` — production FastAPI URL (used by `next.config.mjs` to proxy `/api/v1/*`)
+
+Deploy the FastAPI backend separately (Railway, Render, Fly.io, etc.); it is not built from this Vercel project.
+
 ## 📝 License
 
 MIT License

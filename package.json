@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "lms.al-qudwah - Learning Management System with FastAPI backend and Next.js frontend",
   "private": true,
+  "workspaces": [
+    "frontend"
+  ],
   "scripts": {
     "dev": "powershell -ExecutionPolicy Bypass -File ./run.ps1 -NoBrowser",
     "dev:frontend": "cd frontend && npm run dev",

@@ -1,79 +1,27 @@
-'use client';
-
-import { useCallback, useEffect, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { useAuth } from '@/lib/auth-context';
+import { Suspense } from 'react';
 import { StudentShell } from '@/components/lms/student-shell';
 import { CourseCatalogView } from '@/components/lms/course-catalog-view';
-import { CourseEnrollmentPanel } from '@/components/lms/course-enrollment-panel';
-import { usePublicCourses } from '@/hooks/use-public-courses';
-import { useStudentEnrollments } from '@/hooks/use-student-enrollments';
+import { CoursesPageClient } from './courses-page-client';
 
-export default function CoursesPage() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const isCatalogPreview = searchParams.get('preview') === '1';
-  const enrollCourseId = searchParams.get('enroll');
-  const { isAuthenticated, user, loading: authLoading } = useAuth();
-  const { courses, loading, syncing } = usePublicCourses();
-  const { enrollments, refresh: refreshEnrollments } = useStudentEnrollments(user?.id);
-  const [enrolledIds, setEnrolledIds] = useState<Set<string>>(new Set());
-
-  useEffect(() => {
-    setEnrolledIds(new Set(enrollments.map((e) => e.course_id)));
-  }, [enrollments]);
-
-  useEffect(() => {
-    if (authLoading) return;
-    if (isAuthenticated && user?.role === 'admin' && !isCatalogPreview) {
-      router.replace('/admin/courses');
-    }
-  }, [authLoading, isAuthenticated, user, router, isCatalogPreview]);
-
-  const openCourse = useCallback(
-    (courseId: string) => {
-      const params = new URLSearchParams(searchParams.toString());
-      params.set('enroll', courseId);
-      router.push(`/courses?${params.toString()}`, { scroll: false });
-    },
-    [router, searchParams]
-  );
-
-  const closeCourse = useCallback(() => {
-    const params = new URLSearchParams(searchParams.toString());
-    params.delete('enroll');
-    const query = params.toString();
-    router.push(query ? `/courses?${query}` : '/courses', { scroll: false });
-  }, [router, searchParams]);
-
-  const handleEnrolled = useCallback(
-    (courseId: string) => {
-      setEnrolledIds((prev) => new Set(prev).add(courseId));
-      void refreshEnrollments({ silent: true });
-    },
-    [refreshEnrollments]
-  );
-
-  const panelOpen = Boolean(enrollCourseId);
-
+function CoursesPageFallback() {
   return (
     <StudentShell activeNav="/courses">
       <CourseCatalogView
         variant="student"
-        courses={courses}
-        loading={loading}
-        syncing={syncing}
+        courses={[]}
+        loading
+        syncing={false}
         publishedOnly
-        enrolledCourseIds={enrolledIds}
-        onOpenCourse={openCourse}
-      />
-      <CourseEnrollmentPanel
-        courseId={enrollCourseId}
-        open={panelOpen}
-        onClose={closeCourse}
-        enrolledCourseIds={enrolledIds}
-        onEnrolled={handleEnrolled}
+        enrolledCourseIds={new Set()}
       />
     </StudentShell>
+  );
+}
+
+export default function CoursesPage() {
+  return (
+    <Suspense fallback={<CoursesPageFallback />}>
+      <CoursesPageClient />
+    </Suspense>
   );
 }

@@ -189,29 +189,22 @@ Uses PostgreSQL with SQLAlchemy ORM. Main tables:
 
 ## Deploying to Vercel
 
-The Next.js app lives in **`frontend/`**. Vercel must use that folder as the project root — do **not** deploy from the repository root (that breaks `.next` / serverless paths).
+The Next.js app lives in **`frontend/`**.
 
-Use **one** of these Vercel setups (not both):
+### Recommended — set Root Directory to `frontend`
 
-### Option A — Recommended (Root Directory = `frontend`)
+In **Vercel → Project Settings → Build & Deployment**:
 
 | Setting | Value |
 |---------|--------|
 | **Root Directory** | `frontend` |
 | **Framework Preset** | Next.js |
+| **Build / Install** | *(defaults — uses `frontend/vercel.json`)* |
 | **Output Directory** | *(empty)* |
 
-### Option B — Monorepo root (Root Directory empty)
+### Fallback — Root Directory empty (monorepo root)
 
-| Setting | Value |
-|---------|--------|
-| **Root Directory** | *(empty)* |
-| **Framework Preset** | Next.js |
-| **Build Command** | `npm run build` |
-| **Install Command** | `npm install` |
-| **Output Directory** | *(empty — never copy `.next` manually)* |
-
-The repo root `package.json` includes `next` so Vercel can detect the framework; the build runs in `frontend/` via npm workspaces. **Do not** add a post-build step that copies `frontend/.next` to the repo root.
+If Root Directory is empty, the repo root `vercel.json` runs the build in `frontend/` and symlinks `frontend/.next` → `.next` so Vercel can package the app. Prefer setting Root Directory to `frontend` instead.
 
 After changing settings, redeploy with **Clear build cache**.
 

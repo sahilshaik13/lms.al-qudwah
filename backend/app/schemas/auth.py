@@ -74,9 +74,14 @@ class LoginMethodsResponse(BaseModel):
     methods: List[LoginMethodInfo]
 
 
+class OAuthCallbackRequest(BaseModel):
+    access_token: str = Field(min_length=10)
+    refresh_token: str = Field(min_length=10)
+
+
 class LoginRequest(BaseModel):
     email: EmailStr
-    method: LoginMethod
+    method: LoginMethod = LoginMethod.EMAIL_PASSWORD
     password: Optional[str] = None
     totp_code: Optional[str] = None
     phone_otp: Optional[str] = None
@@ -97,6 +102,13 @@ class TotpSetupResponse(BaseModel):
 class PhoneOtpRequest(BaseModel):
     email: EmailStr
     phone_number: Optional[str] = None
+
+
+class RealtimeTokenResponse(BaseModel):
+    """Short-lived Supabase JWT for browser Realtime subscriptions (RLS-scoped)."""
+
+    access_token: str
+    expires_in: int
 
 
 class MessageResponse(BaseModel):

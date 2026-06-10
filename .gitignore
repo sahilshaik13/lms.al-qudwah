@@ -10,6 +10,7 @@ __pycache__/
 *$py.class
 backend/**/__pycache__/
 backend/**/*.pyc
+.pytest_cache/
 
 # Build outputs
 .next/
@@ -17,6 +18,8 @@ frontend/.next/
 frontend/out/
 dist/
 build/
+tsconfig.tsbuildinfo
+frontend/tsconfig.tsbuildinfo
 
 # Environment & secrets (never commit)
 .env
@@ -28,9 +31,12 @@ frontend/.env.local
 frontend/.env.*.local
 backend/.env
 backend/.env.local
+credentials.json
+.credentials
+*credentials*.json
 client_secret*.json
 **/client_secret*.json
-*credentials*.json
+*-*.apps.googleusercontent.com.json
 **/*_tokens.json
 **/youtube_tokens.json
 *.pem
@@ -40,9 +46,19 @@ client_secret*.json
 # Local data / token stores
 backend/data/
 
-# IDE
+# Design references & mock exports (not app source — see frontend/lib/stitch-assets.ts)
+stitch_design_system_architect/
+
+# Internal planning / AI working notes (keep README.md, PROJECT_*.md, docs/ tracked)
+APP_FLOW_WORLD_CLASS.md
+LMS_OPTIMIZATION_ROADMAP.md
+memory/
+test_reports/
+
+# IDE / editor
 .vscode/
 .idea/
+.cursor/
 *.swp
 *.swo
 
@@ -57,7 +73,6 @@ npm-debug.log*
 
 # Testing
 coverage/
-.pytest_cache/
 
 # Temporary
 *.tmp
@@ -65,9 +80,5 @@ coverage/
 tmp/
 temp/
 
-# TypeScript
-tsconfig.tsbuildinfo
-frontend/tsconfig.tsbuildinfo
-*.env
-credentials.json
-.credentials
+# Accidental local git config in repo root
+.gitconfig

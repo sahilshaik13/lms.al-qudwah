@@ -2,179 +2,63 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Image from 'next/image';
 import { useAuth } from '@/lib/auth-context';
-import { setupTotp, updateUserSettings, LoginMethod } from '@/lib/api-client';
-import { Header } from '@/components/header';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Card } from '@/components/ui/card';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Checkbox } from '@/components/ui/checkbox';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { updateUserSettings } from '@/lib/api-client';
+import { StudentShell } from '@/components/lms/student-shell';
+import { MaterialIcon } from '@/components/lms/material-icon';
 import { PhoneInput } from '@/components/phone-input';
+import { STITCH_IMAGES } from '@/lib/stitch-assets';
 import { isValidPhoneNumber } from '@/lib/phone-utils';
+import { cn } from '@/lib/utils';
 
-const METHOD_LABELS: Record<LoginMethod, string> = {
-  email_password: 'Email & Password',
-  email_password_totp: 'Email, Password & Authenticator',
-  phone_otp: 'Phone Number OTP',
-  passkey: 'Passkey (Coming Soon)',
-};
-
-interface SettingsSnapshot {
-  fullName: string;
-  phoneNumber: string;
-  mfaTotpEnabled: boolean;
-  mfaPhoneEnabled: boolean;
-  primaryMethod: LoginMethod;
-}
-
-function snapshotFromUser(user: NonNullable<ReturnType<typeof useAuth>['user']>): SettingsSnapshot {
-  return {
-    fullName: user.full_name || '',
-    phoneNumber: user.phone_number || '',
-    mfaTotpEnabled: !!user.mfa_totp_enabled,
-    mfaPhoneEnabled: !!user.mfa_phone_otp_enabled,
-    primaryMethod: (user.primary_login_method as LoginMethod) || 'email_password',
-  };
-}
+const TABS = ['Profile', 'Account & Security', 'Notifications'] as const;
 
 export default function SettingsPage() {
   const router = useRouter();
   const { user, loading, isAuthenticated, refreshUser } = useAuth();
-
-  const [saved, setSaved] = useState<SettingsSnapshot | null>(null);
+  const [activeTab, setActiveTab] = useState<(typeof TABS)[number]>('Profile');
   const [fullName, setFullName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
-  const [mfaTotpEnabled, setMfaTotpEnabled] = useState(false);
-  const [mfaPhoneEnabled, setMfaPhoneEnabled] = useState(false);
-  const [primaryMethod, setPrimaryMethod] = useState<LoginMethod>('email_password');
-  const [totpSecret, setTotpSecret] = useState('');
-  const [totpCode, setTotpCode] = useState('');
-  const [qrCodeUrl, setQrCodeUrl] = useState('');
-
+  const [savedName, setSavedName] = useState('');
+  const [savedPhone, setSavedPhone] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (!loading && !isAuthenticated) {
-      router.replace('/auth/login');
-    }
+    if (!loading && !isAuthenticated) router.replace('/auth/login');
   }, [loading, isAuthenticated, router]);
 
   useEffect(() => {
     if (!user) return;
-    const snapshot = snapshotFromUser(user);
-    setSaved(snapshot);
-    setFullName(snapshot.fullName);
-    setPhoneNumber(snapshot.phoneNumber);
-    setMfaTotpEnabled(snapshot.mfaTotpEnabled);
-    setMfaPhoneEnabled(snapshot.mfaPhoneEnabled);
-    setPrimaryMethod(snapshot.primaryMethod);
-    setTotpSecret('');
-    setTotpCode('');
-    setQrCodeUrl('');
+    const name = user.full_name || '';
+    const phone = user.phone_number || '';
+    setFullName(name);
+    setPhoneNumber(phone);
+    setSavedName(name);
+    setSavedPhone(phone);
   }, [user]);
 
-  const availableMethods: LoginMethod[] = ['email_password'];
-  if (mfaTotpEnabled) availableMethods.push('email_password_totp');
-  if (mfaPhoneEnabled) availableMethods.push('phone_otp');
+  const isDirty = useMemo(
+    () => fullName !== savedName || phoneNumber !== savedPhone,
+    [fullName, phoneNumber, savedName, savedPhone]
+  );
 
-  const isDirty = useMemo(() => {
-    if (!saved) return false;
-    return (
-      fullName !== saved.fullName ||
-      phoneNumber !== saved.phoneNumber ||
-      mfaTotpEnabled !== saved.mfaTotpEnabled ||
-      mfaPhoneEnabled !== saved.mfaPhoneEnabled ||
-      primaryMethod !== saved.primaryMethod
-    );
-  }, [saved, fullName, phoneNumber, mfaTotpEnabled, mfaPhoneEnabled, primaryMethod]);
-
-  const handleTotpToggle = async (checked: boolean) => {
-    if (checked && user) {
-      const setup = await setupTotp(user.email);
-      setTotpSecret(setup.secret);
-      setQrCodeUrl(setup.qr_code_data_url || '');
-    } else {
-      setTotpSecret('');
-      setTotpCode('');
-      setQrCodeUrl('');
-    }
-    setMfaTotpEnabled(checked);
-  };
-
-  const handlePhoneNumberChange = (value: string) => {
-    setPhoneNumber(value);
-    if (mfaPhoneEnabled && !isValidPhoneNumber(value)) {
-      setMfaPhoneEnabled(false);
-      if (primaryMethod === 'phone_otp') {
-        setPrimaryMethod('email_password');
-      }
-    }
-  };
-
-  const handlePhoneToggle = (checked: boolean) => {
-    if (checked && !isValidPhoneNumber(phoneNumber)) {
-      setError('Enter a valid phone number before enabling Phone OTP');
-      return;
-    }
-    setError('');
-    setMfaPhoneEnabled(checked);
-    if (checked && primaryMethod === 'email_password') {
-      setPrimaryMethod('phone_otp');
-    }
-    if (!checked && primaryMethod === 'phone_otp') {
-      setPrimaryMethod('email_password');
-    }
-  };
-
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSave = async () => {
     if (!isDirty || saving) return;
-
     setError('');
     setSuccess('');
-
-    if (mfaTotpEnabled && totpSecret && !totpCode.trim()) {
-      setError('Enter the authenticator code to confirm TOTP setup');
-      return;
-    }
-
-    if (!availableMethods.includes(primaryMethod)) {
-      setError('Primary login method must match your enabled options');
-      return;
-    }
-
     if (phoneNumber && !isValidPhoneNumber(phoneNumber)) {
       setError('Enter a valid phone number with country code');
       return;
     }
-
-    if (mfaPhoneEnabled && !isValidPhoneNumber(phoneNumber)) {
-      setError('A valid phone number is required for Phone OTP');
-      return;
-    }
-
     setSaving(true);
     try {
-      await updateUserSettings(
-        {
-          full_name: fullName,
-          phone_number: phoneNumber,
-          mfa_totp_enabled: mfaTotpEnabled,
-          mfa_phone_otp_enabled: mfaPhoneEnabled,
-          primary_login_method: primaryMethod,
-          login_email_password_enabled: true,
-          login_email_password_totp_enabled: mfaTotpEnabled,
-          login_phone_otp_enabled: mfaPhoneEnabled,
-        },
-        mfaTotpEnabled ? totpSecret : undefined,
-        mfaTotpEnabled ? totpCode : undefined
-      );
+      await updateUserSettings({ full_name: fullName, phone_number: phoneNumber });
       await refreshUser();
+      setSavedName(fullName);
+      setSavedPhone(phoneNumber);
       setSuccess('Settings saved successfully');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to save settings');
@@ -185,111 +69,153 @@ export default function SettingsPage() {
 
   if (loading || !user) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <p className="text-muted-foreground">Loading...</p>
-      </div>
+      <StudentShell activeNav="/settings">
+        <p className="text-on-surface-variant">Loading…</p>
+      </StudentShell>
     );
   }
 
   return (
-    <div className="min-h-screen bg-background">
-      <Header />
-      <main className="container mx-auto max-w-2xl px-4 py-8">
-        <Card className="p-6 space-y-6">
-          <div>
-            <h1 className="text-2xl font-bold">Account Settings</h1>
-            <p className="text-muted-foreground">Update your profile and login preferences</p>
+    <StudentShell activeNav="/settings">
+      {/* student_settings_bilingual_premium/code.html */}
+      <section className="flex flex-col gap-stack-sm mb-stack-lg">
+        <h2 className="font-text-3xl text-text-3xl text-on-surface font-bold">Settings</h2>
+        <p className="font-text-sm text-text-sm text-on-surface-variant">
+          Manage your scholar profile and preferences.
+        </p>
+      </section>
+
+      <nav className="flex gap-4 border-b border-outline-variant overflow-x-auto no-scrollbar pb-2 mb-stack-lg">
+        {TABS.map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            onClick={() => setActiveTab(tab)}
+            className={cn(
+              'font-text-sm text-text-sm pb-2 whitespace-nowrap transition-colors',
+              activeTab === tab
+                ? 'font-semibold text-primary border-b-2 border-primary'
+                : 'font-medium text-on-surface-variant hover:text-on-surface'
+            )}
+          >
+            {tab}
+          </button>
+        ))}
+      </nav>
+
+      {error && (
+        <p className="text-destructive font-text-sm mb-4" role="alert">
+          {error}
+        </p>
+      )}
+      {success && (
+        <p className="text-primary font-text-sm mb-4" role="status">
+          {success}
+        </p>
+      )}
+
+      {activeTab === 'Profile' ? (
+        <section className="flex flex-col gap-stack-lg max-w-xl">
+          <div className="flex flex-col items-center gap-stack-md bg-surface-container-low p-padding-card rounded-lg border border-outline-variant">
+            <div className="relative w-24 h-24 rounded-full border-2 border-primary overflow-hidden">
+              <Image
+                src={STITCH_IMAGES.settingsAvatar}
+                alt="Profile"
+                fill
+                className="object-cover"
+                sizes="96px"
+              />
+              <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity cursor-pointer">
+                <MaterialIcon name="photo_camera" size={28} className="text-white" />
+              </div>
+            </div>
+            <div className="text-center">
+              <button
+                type="button"
+                className="font-text-sm text-text-sm font-semibold text-primary hover:text-primary-container transition-colors"
+              >
+                Change Photo
+              </button>
+              <p className="font-text-xs text-text-xs text-on-surface-variant mt-1">
+                JPG, GIF or PNG. Max size of 800K
+              </p>
+            </div>
           </div>
 
-          {success && (
-            <Alert>
-              <AlertDescription>{success}</AlertDescription>
-            </Alert>
-          )}
-          {error && (
-            <Alert variant="destructive">
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          )}
-
-          <form onSubmit={handleSave} className="space-y-6">
-            <div className="space-y-4">
-              <h2 className="font-semibold">Profile</h2>
-              <div className="space-y-2">
-                <Label htmlFor="fullName">Full Name</Label>
-                <Input id="fullName" value={fullName} onChange={(e) => setFullName(e.target.value)} />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="email">Email</Label>
-                <Input id="email" value={user.email} disabled />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="phone">Phone Number</Label>
-                <PhoneInput
-                  id="phone"
-                  value={phoneNumber}
-                  onChange={handlePhoneNumberChange}
+          <form
+            className="flex flex-col gap-stack-md bg-surface-container-low p-padding-card rounded-lg border border-outline-variant"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleSave();
+            }}
+          >
+            <div className="flex flex-col gap-2">
+              <label className="font-text-sm text-text-sm font-medium text-on-surface" htmlFor="fullName">
+                Full Name
+              </label>
+              <div className="relative">
+                <MaterialIcon
+                  name="person"
+                  size={20}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant"
+                />
+                <input
+                  id="fullName"
+                  type="text"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  className="w-full bg-surface border border-outline-variant rounded-md py-3 pl-10 pr-4 text-on-surface focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary font-text-base text-text-base"
                 />
               </div>
             </div>
 
-            <div className="space-y-4 rounded-lg border p-4">
-              <h2 className="font-semibold">Multi-factor authentication</h2>
-              <div className="flex items-start gap-3">
-                <Checkbox
-                  id="settings-totp"
-                  checked={mfaTotpEnabled}
-                  onCheckedChange={(v) => handleTotpToggle(v === true)}
+            <div className="flex flex-col gap-2">
+              <label
+                className="font-text-sm text-text-sm font-medium text-on-surface-variant"
+                htmlFor="email"
+              >
+                Email Address (Read-only)
+              </label>
+              <div className="relative opacity-60 cursor-not-allowed">
+                <MaterialIcon
+                  name="mail"
+                  size={20}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant"
                 />
-                <Label htmlFor="settings-totp">Google Authenticator</Label>
-              </div>
-              {mfaTotpEnabled && qrCodeUrl && (
-                <div className="pl-7 space-y-3">
-                  <img src={qrCodeUrl} alt="Authenticator QR" className="w-36 h-36 border rounded" />
-                  <Input
-                    placeholder="6-digit code"
-                    value={totpCode}
-                    onChange={(e) => setTotpCode(e.target.value)}
-                  />
-                </div>
-              )}
-              <div className="flex items-start gap-3">
-                <Checkbox
-                  id="settings-phone"
-                  checked={mfaPhoneEnabled}
-                  onCheckedChange={(v) => handlePhoneToggle(v === true)}
+                <input
+                  id="email"
+                  type="email"
+                  value={user.email}
+                  disabled
+                  readOnly
+                  className="w-full bg-surface-container border border-outline-variant rounded-md py-3 pl-10 pr-4 text-on-surface font-text-base cursor-not-allowed"
                 />
-                <div className="space-y-1">
-                  <Label htmlFor="settings-phone">Phone OTP (Twilio SMS)</Label>
-                  <p className="text-xs text-muted-foreground">
-                    Requires a valid phone number above.
-                  </p>
-                </div>
               </div>
             </div>
 
-            <div className="space-y-3 rounded-lg border p-4">
-              <h2 className="font-semibold">Primary login method</h2>
-              <RadioGroup value={primaryMethod} onValueChange={(v) => setPrimaryMethod(v as LoginMethod)}>
-                {availableMethods.map((method) => (
-                  <div key={method} className="flex items-center gap-2">
-                    <RadioGroupItem value={method} id={`settings-${method}`} />
-                    <Label htmlFor={`settings-${method}`}>{METHOD_LABELS[method]}</Label>
-                  </div>
-                ))}
-              </RadioGroup>
+            <div className="flex flex-col gap-2">
+              <label className="font-text-sm text-text-sm font-medium text-on-surface" htmlFor="phone">
+                Phone Number
+              </label>
+              <PhoneInput id="phone" value={phoneNumber} onChange={setPhoneNumber} />
             </div>
 
-            <Button
-              type="submit"
-              className="bg-blue-600 hover:bg-blue-700"
-              disabled={!isDirty || saving}
-            >
-              {saving ? 'Saving...' : 'Save Changes'}
-            </Button>
+            <div className="pt-stack-sm">
+              <button
+                type="submit"
+                disabled={!isDirty || saving}
+                className="w-full bg-primary text-on-primary-fixed font-text-sm text-text-sm font-semibold py-3 px-6 rounded-md hover:bg-primary-container hover:text-on-primary-container transition-colors shadow-[0_0_15px_rgba(126,217,158,0.2)] disabled:opacity-50"
+              >
+                {saving ? 'Saving…' : 'Save Changes'}
+              </button>
+            </div>
           </form>
-        </Card>
-      </main>
-    </div>
+        </section>
+      ) : (
+        <p className="font-text-sm text-on-surface-variant">
+          {activeTab} settings coming soon.
+        </p>
+      )}
+    </StudentShell>
   );
 }

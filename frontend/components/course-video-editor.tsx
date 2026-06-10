@@ -19,13 +19,18 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
-import { Course, LessonVideoStatus, VideoMode } from '@/lib/types';
+import { LessonTimelineEditor } from '@/components/lms/lesson-timeline-editor';
+import { LessonLearningExtras } from '@/components/lms/lesson-learning-extras';
+import { Course, LessonChapter, LessonVideoStatus, VideoMode } from '@/lib/types';
+import { cn } from '@/lib/utils';
+import { useBeforeUnload } from '@/hooks/use-before-unload';
 import {
   attachLessonVideo,
   createStreamUploadSession,
   getStreamAssetStatus,
+  patchLesson,
   syncCourseContent,
-  uploadToBunnyTus,
+  uploadVideoTus,
 } from '@/lib/data-api';
 
 export interface LessonDraft {
@@ -35,17 +40,27 @@ export interface LessonDraft {
   video_status?: LessonVideoStatus;
   video_duration_seconds?: number;
   video_max_height?: number;
+  playback_hls_url?: string;
   upload_progress?: number;
   upload_filename?: string;
   upload_filesize?: number;
   description?: string;
   order_index: number;
+  chapters?: LessonChapter[];
+  chapters_dirty?: boolean;
+  chapters_saved?: boolean;
+  notes_dirty?: boolean;
+  notes_saved?: boolean;
+  resources_dirty?: boolean;
+  resources_saved?: boolean;
 }
 
 export interface CourseContentDraft {
   video_mode: VideoMode;
   lessons: LessonDraft[];
 }
+
+const EMPTY_LESSON_CHAPTERS: LessonChapter[] = [];
 
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -80,6 +95,15 @@ const PROCESSING_MESSAGES = [
   'Optimizing playback…',
   'Finishing up…',
 ];
+
+export function lessonCanEditTimeline(lesson: LessonDraft): boolean {
+  const status: LessonVideoStatus =
+    lesson.video_status ?? (lesson.video_asset_id ? 'ready' : 'pending_upload');
+  return (
+    Boolean(lesson.video_asset_id) &&
+    ['uploaded', 'processing', 'ready'].includes(status)
+  );
+}
 
 export function emptyLesson(orderIndex = 0): LessonDraft {
   return { title: '', order_index: orderIndex, video_status: 'pending_upload', upload_progress: 0 };
@@ -167,9 +191,9 @@ function UploadPipeline({
   const processActive = ['uploaded', 'processing'].includes(status);
 
   const statusMessage = {
-    pending_upload: 'Choose a video file to upload to Bunny Stream',
+    pending_upload: 'Choose a video file to upload',
     preparing: 'Creating upload session…',
-    uploading: `Uploading to Bunny Stream — ${progress}%`,
+    uploading: `Uploading video — ${progress}%`,
     uploaded: 'Upload finished — waiting for encoder…',
     processing: PROCESSING_MESSAGES[processingTick % PROCESSING_MESSAGES.length],
     ready: maxHeight
@@ -248,81 +272,186 @@ function VideoReadyPreview({
   filename,
   durationSeconds,
   maxHeight,
+  compact = false,
+  processing = false,
 }: {
   assetId: string;
   title: string;
   filename?: string;
   durationSeconds?: number;
   maxHeight?: number;
+  initialPlaybackUrl?: string;
+  compact?: boolean;
+  processing?: boolean;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const hlsRef = useRef<Hls | null>(null);
+  const urlRetryRef = useRef(0);
   const [playbackUrl, setPlaybackUrl] = useState<string | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const [loadingUrl, setLoadingUrl] = useState(true);
+
+  const refreshPlaybackUrl = useCallback(async (): Promise<string | null> => {
+    try {
+      const status = await getStreamAssetStatus(assetId);
+      if (!status) {
+        setPlaybackUrl(null);
+        setPreviewError('Video not found — try uploading again.');
+        return null;
+      }
+      const url = status.playback_hls_url || null;
+      if (url) {
+        setPlaybackUrl(url);
+        setPreviewError(null);
+        return url;
+      }
+      setPlaybackUrl(null);
+      if (!processing) {
+        setPreviewError('Preview not ready yet.');
+      }
+      return null;
+    } catch (err) {
+      setPlaybackUrl(null);
+      setPreviewError(err instanceof Error ? err.message : 'Preview unavailable');
+      return null;
+    } finally {
+      setLoadingUrl(false);
+    }
+  }, [assetId, processing]);
 
   useEffect(() => {
     let cancelled = false;
-    setPreviewError(null);
-    getStreamAssetStatus(assetId)
-      .then((status) => {
-        if (!cancelled) {
-          setPlaybackUrl(status?.playback_hls_url || null);
-          if (!status) {
-            setPreviewError('Video no longer available — please upload again.');
-          }
-        }
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setPreviewError(err instanceof Error ? err.message : 'Preview unavailable');
-        }
-      });
+    setLoadingUrl(true);
+    urlRetryRef.current = 0;
+
+    const load = async () => {
+      if (!cancelled) await refreshPlaybackUrl();
+    };
+    void load();
+
+    const timer = processing
+      ? window.setInterval(() => {
+          void refreshPlaybackUrl();
+        }, 4000)
+      : undefined;
+
     return () => {
       cancelled = true;
+      if (timer) window.clearInterval(timer);
     };
-  }, [assetId]);
+  }, [assetId, processing, refreshPlaybackUrl]);
+
+  const canPlay = !processing && !!playbackUrl;
 
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || !playbackUrl) return;
+    if (!video || !canPlay || !playbackUrl) return;
+
+    hlsRef.current?.destroy();
+    hlsRef.current = null;
+
+    const retryPlayback = () => {
+      if (urlRetryRef.current >= 3) {
+        setPreviewError('Preview failed to load. Refresh the page.');
+        return;
+      }
+      urlRetryRef.current += 1;
+      void refreshPlaybackUrl();
+    };
 
     if (Hls.isSupported() && playbackUrl.includes('.m3u8')) {
-      const hls = new Hls();
+      const hls = new Hls({ enableWorker: true });
+      hlsRef.current = hls;
       hls.loadSource(playbackUrl);
       hls.attachMedia(video);
-      return () => hls.destroy();
+      hls.on(Hls.Events.ERROR, (_event, data) => {
+        if (!data.fatal) return;
+        const statusCode = data.response?.code;
+        const isExpired =
+          statusCode === 403 ||
+          statusCode === 401 ||
+          data.type === Hls.ErrorTypes.NETWORK_ERROR;
+        if (isExpired) {
+          retryPlayback();
+          return;
+        }
+        if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+          hls.recoverMediaError();
+          return;
+        }
+        setPreviewError('Preview failed to load.');
+      });
+      return () => {
+        hls.destroy();
+        if (hlsRef.current === hls) hlsRef.current = null;
+      };
     }
 
     video.src = playbackUrl;
+    const onVideoError = () => retryPlayback();
+    video.addEventListener('error', onVideoError);
     return () => {
+      video.removeEventListener('error', onVideoError);
       video.removeAttribute('src');
       video.load();
     };
-  }, [playbackUrl]);
+  }, [playbackUrl, canPlay, refreshPlaybackUrl]);
+
+  const player = (
+    <div
+      className={cn(
+        'overflow-hidden rounded-lg border bg-black',
+        compact && 'h-full min-h-[7.5rem]'
+      )}
+    >
+      <div className={compact ? 'h-full min-h-[7.5rem]' : 'aspect-video'}>
+        {processing ? (
+          <div className="flex h-full items-center justify-center text-xs text-white/80">
+            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            Encoding…
+          </div>
+        ) : previewError && !playbackUrl ? (
+          <div className="flex h-full items-center justify-center px-2 text-center text-xs text-white/80">
+            {previewError}
+          </div>
+        ) : loadingUrl && !playbackUrl ? (
+          <div className="flex h-full items-center justify-center text-xs text-white/80">
+            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            Loading preview…
+          </div>
+        ) : canPlay ? (
+          <video
+            ref={videoRef}
+            className="h-full w-full object-contain"
+            controls
+            playsInline
+            preload="metadata"
+            aria-label={title || filename || 'Uploaded video preview'}
+          />
+        ) : (
+          <div className="flex h-full items-center justify-center px-2 text-center text-xs text-white/80">
+            Preview not ready yet.
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  if (compact) {
+    return (
+      <div className="flex h-full flex-col gap-1.5">
+        <p className="text-xs font-medium text-muted-foreground">Preview</p>
+        {player}
+        {durationSeconds ? (
+          <p className="text-[10px] text-muted-foreground">{formatDuration(durationSeconds)}</p>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-3">
-      <div className="overflow-hidden rounded-lg border bg-black">
-        <div className="aspect-video">
-          {previewError ? (
-            <div className="flex h-full items-center justify-center px-4 text-center text-sm text-white/80">
-              {previewError}
-            </div>
-          ) : playbackUrl ? (
-            <video
-              ref={videoRef}
-              className="h-full w-full"
-              controls
-              playsInline
-              aria-label={title || filename || 'Uploaded video preview'}
-            />
-          ) : (
-            <div className="flex h-full items-center justify-center text-sm text-white/80">
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              Loading preview…
-            </div>
-          )}
-        </div>
-      </div>
+      {player}
       <div className="text-sm">
         <p className="font-medium">{title || filename || 'Uploaded video'}</p>
         <p className="text-xs text-muted-foreground">
@@ -347,12 +476,29 @@ interface LessonVideoRowProps {
   canRemove: boolean;
   courseId?: string;
   getContent: () => CourseContentDraft;
+  getModuleSyncPayload?: (
+    lessonIndex: number,
+    lessonPatch: LessonDraft
+  ) => import('@/lib/data-api').CourseContentPayload;
+  onPersistedCourse?: (course: import('@/lib/types').Course) => void;
   disabled?: boolean;
   isUploading?: boolean;
   onUpdate: (patch: Partial<LessonDraft>) => void;
   onRemove: () => void;
   onUploadActivity: (active: boolean) => void;
   onPersisted?: () => void;
+  showLessonTimeline?: boolean;
+  showLessonLearning?: boolean;
+  showLessonTitle?: boolean;
+  onSaveLessonChapters?: (lesson: LessonDraft) => Promise<void>;
+  savingChapters?: boolean;
+  chaptersSaveError?: string;
+  onLessonNotesDirty?: (lessonId: string) => void;
+  onLessonNotesSaved?: (lessonId: string) => void;
+  onLessonResourcesDirty?: (lessonId: string) => void;
+  onLessonResourcesSaved?: (lessonId: string) => void;
+  notesSaveError?: string;
+  resourcesSaveError?: string;
 }
 
 function LessonVideoRow({
@@ -363,16 +509,31 @@ function LessonVideoRow({
   canRemove,
   courseId,
   getContent,
+  getModuleSyncPayload,
+  onPersistedCourse,
   disabled,
   isUploading,
   onUpdate,
   onRemove,
   onUploadActivity,
   onPersisted,
+  showLessonTimeline,
+  showLessonLearning,
+  showLessonTitle,
+  onSaveLessonChapters,
+  savingChapters,
+  chaptersSaveError,
+  onLessonNotesDirty,
+  onLessonNotesSaved,
+  onLessonResourcesDirty,
+  onLessonResourcesSaved,
+  notesSaveError,
+  resourcesSaveError,
 }: LessonVideoRowProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const resumePollAssetRef = useRef<string | null>(null);
   const activeUploadRef = useRef(false);
+  const titleSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [uploadError, setUploadError] = useState('');
   const [processingTick, setProcessingTick] = useState(0);
   const [dragOver, setDragOver] = useState(false);
@@ -380,6 +541,8 @@ function LessonVideoRow({
 
   const status = lesson.video_status ?? 'pending_upload';
   const progress = lesson.upload_progress ?? 0;
+  const timelineLocked =
+    disabled || status === 'preparing' || status === 'uploading';
   const showPipeline = Boolean(
     lesson.upload_filename ||
       lesson.video_asset_id ||
@@ -394,10 +557,28 @@ function LessonVideoRow({
 
       if (lessonDraft.id) {
         await attachLessonVideo(courseId, lessonDraft.id, assetId);
-      } else {
-        const content = getContent();
-        const lessons = content.lessons.map((row, rowIndex) => {
-          const source = rowIndex === index ? { ...row, ...lessonDraft, video_asset_id: assetId } : row;
+        setPersisted(true);
+        onPersisted?.();
+        return;
+      }
+
+      if (getModuleSyncPayload) {
+        const mergedLesson: LessonDraft = { ...lessonDraft, video_asset_id: assetId };
+        const updated = await syncCourseContent(
+          courseId,
+          getModuleSyncPayload(index, mergedLesson)
+        );
+        onPersistedCourse?.(updated);
+        setPersisted(true);
+        onPersisted?.();
+        return;
+      }
+
+      const content = getContent();
+      const lessons = content.lessons
+        .map((row, rowIndex) => {
+          const source =
+            rowIndex === index ? { ...row, ...lessonDraft, video_asset_id: assetId } : row;
           return {
             id: source.id,
             title: source.title.trim() || undefined,
@@ -408,18 +589,18 @@ function LessonVideoRow({
             description: source.description?.trim() || undefined,
             order_index: rowIndex,
           };
-        }).filter((row) => row.video_asset_id);
+        })
+        .filter((row) => row.video_asset_id);
 
-        await syncCourseContent(courseId, {
-          video_mode: content.video_mode,
-          lessons,
-        });
-      }
+      await syncCourseContent(courseId, {
+        video_mode: content.video_mode,
+        lessons,
+      });
 
       setPersisted(true);
       onPersisted?.();
     },
-    [courseId, getContent, index, onPersisted]
+    [courseId, getContent, getModuleSyncPayload, onPersistedCourse, index, onPersisted]
   );
 
   const clearMissingAsset = () => {
@@ -441,13 +622,13 @@ function LessonVideoRow({
       const statusData = await getStreamAssetStatus(assetId);
       if (!statusData) {
         missingStreak += 1;
-        // Bunny may need a moment to index a brand-new upload.
+        // The encoder may need a moment to index a brand-new upload.
         if (missingStreak < 6 && attempt < 12) {
           await new Promise((resolve) => window.setTimeout(resolve, 2000));
           continue;
         }
         clearMissingAsset();
-        setUploadError('Video not found in Bunny Stream. Check library settings or upload again.');
+        setUploadError('Video not found. Try uploading again.');
         return 'failed';
       }
       missingStreak = 0;
@@ -455,11 +636,12 @@ function LessonVideoRow({
         video_status: statusData.status,
         video_duration_seconds: statusData.duration_seconds ?? undefined,
         video_max_height: statusData.max_height ?? undefined,
+        playback_hls_url: statusData.playback_hls_url || undefined,
         upload_progress: statusData.status === 'ready' ? 100 : undefined,
       });
       if (statusData.status === 'ready' || statusData.status === 'failed') {
         if (statusData.status === 'failed') {
-          setUploadError('Bunny Stream could not process this file. Try another format or retry.');
+          setUploadError('This file could not be processed. Try another format or retry.');
         }
         return statusData.status;
       }
@@ -493,6 +675,19 @@ function LessonVideoRow({
     };
   }, [lesson.video_asset_id, lesson.video_status, onUploadActivity]);
 
+  useEffect(() => {
+    if (!lesson.id || !lesson.video_asset_id) return;
+    const trimmed = lesson.title.trim();
+    if (!trimmed) return;
+    if (titleSyncTimerRef.current) clearTimeout(titleSyncTimerRef.current);
+    titleSyncTimerRef.current = setTimeout(() => {
+      void patchLesson(lesson.id!, { title: trimmed });
+    }, 600);
+    return () => {
+      if (titleSyncTimerRef.current) clearTimeout(titleSyncTimerRef.current);
+    };
+  }, [lesson.id, lesson.video_asset_id, lesson.title]);
+
   const handleSelectFile = async (file: File | null) => {
     if (!file) return;
 
@@ -513,7 +708,9 @@ function LessonVideoRow({
     });
 
     try {
-      const session = await createStreamUploadSession(file.name);
+      const derivedTitle = file.name.replace(/\.[^/.]+$/, '');
+      const lessonTitle = lesson.title.trim() || derivedTitle;
+      const session = await createStreamUploadSession(file.name, 21600, lessonTitle);
       resumePollAssetRef.current = session.asset_id;
       onUpdate({
         video_asset_id: session.asset_id,
@@ -521,21 +718,19 @@ function LessonVideoRow({
         upload_progress: 0,
       });
 
-      await uploadToBunnyTus(session, file, (percent) => {
+      await uploadVideoTus(session, file, (percent) => {
         onUpdate({
           upload_progress: percent,
           video_status: percent >= 100 ? 'uploaded' : 'uploading',
         });
-      });
-
-      const derivedTitle = file.name.replace(/\.[^/.]+$/, '');
+      }, lessonTitle);
       onUpdate({
         video_status: 'processing',
         upload_progress: 100,
         video_asset_id: session.asset_id,
         upload_filename: file.name,
         upload_filesize: file.size,
-        title: derivedTitle,
+        title: lessonTitle,
       });
 
       const draftAfterUpload: LessonDraft = {
@@ -545,7 +740,7 @@ function LessonVideoRow({
         video_asset_id: session.asset_id,
         video_status: 'processing',
         upload_progress: 100,
-        title: derivedTitle,
+        title: lessonTitle,
       };
 
       try {
@@ -556,7 +751,7 @@ function LessonVideoRow({
 
       const finalStatus = await pollAssetUntilFinal(session.asset_id);
       if (finalStatus === 'failed') {
-        setUploadError('Bunny Stream could not process this file. Try another format or retry.');
+        setUploadError('This file could not be processed. Try another format or retry.');
       }
     } catch (err) {
       onUpdate({ video_status: 'failed', upload_progress: 0 });
@@ -585,7 +780,7 @@ function LessonVideoRow({
   return (
     <div className="space-y-3 rounded-md border p-4">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-sm font-medium">{label}</span>
+        <span className="text-sm font-medium text-muted-foreground">{label}</span>
         {canRemove && (
           <Button
             type="button"
@@ -599,6 +794,24 @@ function LessonVideoRow({
           </Button>
         )}
       </div>
+
+      {showLessonTitle && (
+        <div className="space-y-2">
+          <Label htmlFor={`lesson-title-${index}`}>Lesson name *</Label>
+          <input
+            id={`lesson-title-${index}`}
+            type="text"
+            className="form-input-dark w-full"
+            placeholder="e.g. Introduction to Tajweed"
+            value={lesson.title}
+            disabled={disabled || isUploading}
+            onChange={(e) => onUpdate({ title: e.target.value })}
+          />
+          <p className="text-xs text-muted-foreground">
+            Shown to students in the course sidebar — not the course or module title.
+          </p>
+        </div>
+      )}
 
       <div className="space-y-3">
         <Label>Video upload *</Label>
@@ -625,7 +838,7 @@ function LessonVideoRow({
             <div className="text-center">
               <p className="text-sm font-medium">Drag & drop or click to upload</p>
               <p className="mt-1 text-xs text-muted-foreground">
-                Upload starts immediately to Bunny Stream (MP4, WebM, MOV)
+                Upload starts immediately when you select a file (MP4, WebM, MOV)
               </p>
             </div>
           </div>
@@ -640,25 +853,37 @@ function LessonVideoRow({
           disabled={disabled || isUploading || isUploadActive(status)}
         />
 
-        {status === 'ready' && lesson.video_asset_id ? (
-          <VideoReadyPreview
-            assetId={lesson.video_asset_id}
-            title={lesson.title}
-            filename={lesson.upload_filename}
-            durationSeconds={lesson.video_duration_seconds}
-            maxHeight={lesson.video_max_height}
-          />
-        ) : showPipeline ? (
-          <UploadPipeline
-            status={status}
-            progress={progress}
-            filename={lesson.upload_filename}
-            filesize={lesson.upload_filesize}
-            durationSeconds={lesson.video_duration_seconds}
-            maxHeight={lesson.video_max_height}
-            processingTick={processingTick}
-            error={uploadError}
-          />
+        {showPipeline ? (
+          <div
+            className={
+              lesson.video_asset_id
+                ? 'grid gap-3 sm:grid-cols-[minmax(0,1fr)_min(200px,34%)] sm:items-start'
+                : undefined
+            }
+          >
+            <UploadPipeline
+              status={status}
+              progress={progress}
+              filename={lesson.upload_filename}
+              filesize={lesson.upload_filesize}
+              durationSeconds={lesson.video_duration_seconds}
+              maxHeight={lesson.video_max_height}
+              processingTick={processingTick}
+              error={uploadError}
+            />
+            {lesson.video_asset_id && (
+              <VideoReadyPreview
+                assetId={lesson.video_asset_id}
+                title={lesson.title}
+                filename={lesson.upload_filename}
+                durationSeconds={lesson.video_duration_seconds}
+                maxHeight={lesson.video_max_height}
+                initialPlaybackUrl={lesson.playback_hls_url}
+                compact
+                processing={status !== 'ready'}
+              />
+            )}
+          </div>
         ) : null}
 
         <div className="flex flex-wrap items-center gap-2">
@@ -702,6 +927,52 @@ function LessonVideoRow({
         )}
       </div>
 
+      {showLessonTimeline && lessonCanEditTimeline(lesson) && (
+        <div className="space-y-3 rounded-lg border border-[#262626] bg-surface-container-low/30 p-4">
+          <LessonTimelineEditor
+            durationSeconds={lesson.video_duration_seconds ?? 0}
+            chapters={lesson.chapters ?? EMPTY_LESSON_CHAPTERS}
+            onChaptersChange={(chapters) =>
+              onUpdate({ chapters, chapters_dirty: true, chapters_saved: false })
+            }
+            disabled={timelineLocked}
+          />
+          {courseId && lesson.id && onSaveLessonChapters && (
+            <div className="space-y-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={disabled || savingChapters}
+                loading={savingChapters}
+                loadingText="Saving…"
+                onClick={() => void onSaveLessonChapters(lesson)}
+              >
+                Save timeline segments
+              </Button>
+              {chaptersSaveError && (
+                <p className="text-xs text-destructive">{chaptersSaveError}</p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {showLessonLearning && courseId && lesson.id && (
+        <LessonLearningExtras
+          courseId={courseId}
+          lessonId={lesson.id}
+          lessonTitle={lesson.title}
+          disabled={disabled || isUploading}
+          onNotesDirty={() => onLessonNotesDirty?.(lesson.id!)}
+          onNotesSaved={() => onLessonNotesSaved?.(lesson.id!)}
+          onResourcesDirty={() => onLessonResourcesDirty?.(lesson.id!)}
+          onResourcesSaved={() => onLessonResourcesSaved?.(lesson.id!)}
+          notesSaveError={notesSaveError}
+          resourcesSaveError={resourcesSaveError}
+        />
+      )}
+
       {showDescription && (
         <div className="space-y-2">
           <Label htmlFor={`lesson-desc-${index}`}>Description (optional)</Label>
@@ -726,6 +997,26 @@ interface CourseVideoEditorProps {
   uploading?: boolean;
   onUploadingChange?: (uploading: boolean) => void;
   onPersisted?: () => void;
+  /** Hide single/playlist toggle — used inside module curriculum builder */
+  hideModeSelector?: boolean;
+  lessonLabel?: string;
+  showLessonTimeline?: boolean;
+  showLessonLearning?: boolean;
+  showLessonTitle?: boolean;
+  onSaveLessonChapters?: (lesson: LessonDraft, index: number) => Promise<void>;
+  savingChaptersLessonId?: string | null;
+  getChaptersSaveError?: (lessonId: string) => string | undefined;
+  getNotesSaveError?: (lessonId: string) => string | undefined;
+  getResourcesSaveError?: (lessonId: string) => string | undefined;
+  onLessonNotesDirty?: (lessonId: string) => void;
+  onLessonNotesSaved?: (lessonId: string) => void;
+  onLessonResourcesDirty?: (lessonId: string) => void;
+  onLessonResourcesSaved?: (lessonId: string) => void;
+  getModuleSyncPayload?: (
+    lessonIndex: number,
+    lessonPatch: LessonDraft
+  ) => import('@/lib/data-api').CourseContentPayload;
+  onPersistedCourse?: (course: import('@/lib/types').Course) => void;
 }
 
 export function CourseVideoEditor({
@@ -736,10 +1027,33 @@ export function CourseVideoEditor({
   uploading,
   onUploadingChange,
   onPersisted,
+  getModuleSyncPayload,
+  onPersistedCourse,
+  hideModeSelector = false,
+  lessonLabel,
+  showLessonTimeline = false,
+  showLessonLearning = false,
+  showLessonTitle = false,
+  onSaveLessonChapters,
+  savingChaptersLessonId,
+  getChaptersSaveError,
+  getNotesSaveError,
+  getResourcesSaveError,
+  onLessonNotesDirty,
+  onLessonNotesSaved,
+  onLessonResourcesDirty,
+  onLessonResourcesSaved,
 }: CourseVideoEditorProps) {
   const activeUploadsRef = useRef(0);
   const contentRef = useRef(value);
   contentRef.current = value;
+
+  const isVideoTransferring = value.lessons.some(
+    (lesson) =>
+      lesson.video_status === 'preparing' || lesson.video_status === 'uploading'
+  );
+
+  useBeforeUnload(isVideoTransferring);
 
   const getContent = useCallback(() => contentRef.current, []);
 
@@ -804,33 +1118,35 @@ export function CourseVideoEditor({
       <div className="space-y-2">
         <h2 className="font-semibold">Course videos</h2>
         <p className="text-sm text-muted-foreground">
-          Videos upload to Bunny Stream as soon as you select a file — upload progress, encoding,
-          and readiness appear below as each stage completes.
+          Videos upload as soon as you select a file — progress, encoding, and readiness appear
+          below as each stage completes.
         </p>
       </div>
 
-      <div className="space-y-2">
-        <Label>Video type</Label>
-        <RadioGroup
-          value={value.video_mode}
-          onValueChange={(v) => setMode(v as VideoMode)}
-          className="flex flex-col gap-2 sm:flex-row sm:gap-6"
-          disabled={disabled || activeUploadsRef.current > 0}
-        >
-          <div className="flex items-center gap-2">
-            <RadioGroupItem value="single" id="mode-single" />
-            <Label htmlFor="mode-single" className="font-normal cursor-pointer">
-              Single video
-            </Label>
-          </div>
-          <div className="flex items-center gap-2">
-            <RadioGroupItem value="playlist" id="mode-playlist" />
-            <Label htmlFor="mode-playlist" className="font-normal cursor-pointer">
-              Playlist (multiple videos)
-            </Label>
-          </div>
-        </RadioGroup>
-      </div>
+      {!hideModeSelector && (
+        <div className="space-y-2">
+          <Label>Video type</Label>
+          <RadioGroup
+            value={value.video_mode}
+            onValueChange={(v) => setMode(v as VideoMode)}
+            className="flex flex-col gap-2 sm:flex-row sm:gap-6"
+            disabled={disabled || activeUploadsRef.current > 0}
+          >
+            <div className="flex items-center gap-2">
+              <RadioGroupItem value="single" id="mode-single" />
+              <Label htmlFor="mode-single" className="font-normal cursor-pointer">
+                Single video
+              </Label>
+            </div>
+            <div className="flex items-center gap-2">
+              <RadioGroupItem value="playlist" id="mode-playlist" />
+              <Label htmlFor="mode-playlist" className="font-normal cursor-pointer">
+                Playlist (multiple videos)
+              </Label>
+            </div>
+          </RadioGroup>
+        </div>
+      )}
 
       <Alert>
         <AlertDescription>
@@ -845,9 +1161,15 @@ export function CourseVideoEditor({
             key={lesson.id ?? `draft-${index}`}
             lesson={lesson}
             index={index}
-            label={value.video_mode === 'single' ? 'Video' : `Video ${index + 1}`}
-            showDescription={value.video_mode === 'playlist'}
-            canRemove={value.video_mode === 'playlist' && value.lessons.length > 1}
+            label={
+              lessonLabel
+                ? `${lessonLabel} ${index + 1}`
+                : value.video_mode === 'single'
+                  ? 'Video'
+                  : `Video ${index + 1}`
+            }
+            showDescription={hideModeSelector || value.video_mode === 'playlist'}
+            canRemove={(hideModeSelector || value.video_mode === 'playlist') && value.lessons.length > 1}
             courseId={courseId}
             getContent={getContent}
             disabled={disabled}
@@ -856,11 +1178,35 @@ export function CourseVideoEditor({
             onRemove={() => removeLesson(index)}
             onUploadActivity={setUploadActivity}
             onPersisted={onPersisted}
+            getModuleSyncPayload={getModuleSyncPayload}
+            onPersistedCourse={onPersistedCourse}
+            showLessonTimeline={showLessonTimeline}
+            showLessonLearning={showLessonLearning}
+            showLessonTitle={showLessonTitle}
+            onSaveLessonChapters={
+              onSaveLessonChapters
+                ? (lesson) => onSaveLessonChapters(lesson, index)
+                : undefined
+            }
+            savingChapters={savingChaptersLessonId === (lesson.id ?? `draft-${index}`)}
+            chaptersSaveError={
+              lesson.id ? getChaptersSaveError?.(lesson.id) : undefined
+            }
+            notesSaveError={
+              lesson.id ? getNotesSaveError?.(lesson.id) : undefined
+            }
+            resourcesSaveError={
+              lesson.id ? getResourcesSaveError?.(lesson.id) : undefined
+            }
+            onLessonNotesDirty={onLessonNotesDirty}
+            onLessonNotesSaved={onLessonNotesSaved}
+            onLessonResourcesDirty={onLessonResourcesDirty}
+            onLessonResourcesSaved={onLessonResourcesSaved}
           />
         ))}
       </div>
 
-      {value.video_mode === 'playlist' && (
+      {(hideModeSelector || value.video_mode === 'playlist') && (
         <Button
           type="button"
           variant="outline"
@@ -868,7 +1214,7 @@ export function CourseVideoEditor({
           disabled={disabled || activeUploadsRef.current > 0}
         >
           <Plus className="mr-2 h-4 w-4" />
-          Add video to playlist
+          {hideModeSelector ? 'Add lesson' : 'Add video to playlist'}
         </Button>
       )}
     </div>

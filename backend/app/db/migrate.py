@@ -9,6 +9,9 @@ from app.db.base import engine
 logger = logging.getLogger(__name__)
 
 RLS_FIX_SQL = Path(__file__).resolve().parents[2] / "scripts" / "fix-courses-rls-recursion.sql"
+NOTIFICATIONS_RLS_SQL = (
+    Path(__file__).resolve().parents[2] / "scripts" / "fix-notifications-rls.sql"
+)
 
 
 def run_migrations() -> None:
@@ -93,6 +96,277 @@ def run_migrations() -> None:
         "CREATE INDEX IF NOT EXISTS idx_courses_status_created ON courses(status, created_at DESC)",
         "CREATE INDEX IF NOT EXISTS idx_lesson_reactions_lesson ON lesson_reactions(lesson_id)",
         "CREATE INDEX IF NOT EXISTS idx_lesson_comments_lesson ON lesson_comments(lesson_id, created_at DESC)",
+        # P0: DB-backed watch analytics (replaces Supabase Storage JSON blobs)
+        """
+        CREATE TABLE IF NOT EXISTS lesson_watch_sessions (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            lesson_id UUID NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+            user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            last_position_seconds INTEGER DEFAULT 0,
+            last_reported_position INTEGER DEFAULT 0,
+            total_watch_seconds INTEGER DEFAULT 0,
+            updated_at TIMESTAMPTZ DEFAULT NOW(),
+            UNIQUE (lesson_id, user_id)
+        )
+        """,
+        "ALTER TABLE lesson_watch_sessions ADD COLUMN IF NOT EXISTS last_reported_position INTEGER DEFAULT 0",
+        """
+        CREATE TABLE IF NOT EXISTS lesson_watch_buckets (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            lesson_id UUID NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+            bucket_index INTEGER NOT NULL,
+            view_count INTEGER DEFAULT 0,
+            UNIQUE (lesson_id, bucket_index)
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS watch_events (
+            id BIGSERIAL PRIMARY KEY,
+            student_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            lesson_id UUID NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+            position_sec INTEGER NOT NULL,
+            event_type TEXT NOT NULL CHECK (event_type IN ('heartbeat', 'skip_fwd', 'skip_bwd', 'drop')),
+            recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_watch_events_lesson_recorded ON watch_events(lesson_id, recorded_at)",
+        "CREATE INDEX IF NOT EXISTS idx_watch_events_student_recorded ON watch_events(student_id, recorded_at)",
+        "CREATE INDEX IF NOT EXISTS idx_watch_events_lesson_type ON watch_events(lesson_id, event_type)",
+        # P1: quizzes, certificates, lesson resources, chapters/captions
+        "ALTER TABLE lessons ADD COLUMN IF NOT EXISTS chapters JSONB",
+        "ALTER TABLE lessons ADD COLUMN IF NOT EXISTS video_uploaded_at TIMESTAMPTZ",
+        "ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS trigger_at_seconds INTEGER",
+        "ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS trigger_lesson_id UUID REFERENCES lessons(id) ON DELETE SET NULL",
+        "ALTER TABLE quiz_questions ADD COLUMN IF NOT EXISTS lesson_id UUID REFERENCES lessons(id) ON DELETE SET NULL",
+        """
+        UPDATE quiz_questions q
+        SET lesson_id = COALESCE(
+            q.lesson_id,
+            z.trigger_lesson_id,
+            (
+                SELECT l.id
+                FROM lessons l
+                WHERE l.section_id = z.section_id
+                ORDER BY l.order_index DESC
+                LIMIT 1
+            )
+        )
+        FROM quizzes z
+        WHERE z.id = q.quiz_id AND q.lesson_id IS NULL
+        """,
+        "ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS show_answers BOOLEAN DEFAULT TRUE",
+        "ALTER TABLE lessons ADD COLUMN IF NOT EXISTS captions_available BOOLEAN DEFAULT FALSE",
+        "ALTER TABLE lessons ADD COLUMN IF NOT EXISTS caption_languages TEXT[] DEFAULT '{}'",
+        """
+        CREATE TABLE IF NOT EXISTS quizzes (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            lesson_id UUID NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+            title TEXT NOT NULL,
+            pass_score INTEGER NOT NULL DEFAULT 70,
+            attempts_allowed INTEGER NOT NULL DEFAULT 3,
+            created_at TIMESTAMPTZ DEFAULT NOW(),
+            updated_at TIMESTAMPTZ DEFAULT NOW(),
+            UNIQUE (lesson_id)
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS quiz_questions (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            quiz_id UUID NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE,
+            question TEXT NOT NULL,
+            type TEXT NOT NULL CHECK (type IN ('mcq', 'true_false', 'short_answer')),
+            options JSONB,
+            position INTEGER NOT NULL DEFAULT 0,
+            created_at TIMESTAMPTZ DEFAULT NOW()
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS quiz_attempts (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            quiz_id UUID NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE,
+            student_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            answers JSONB NOT NULL DEFAULT '{}',
+            score INTEGER,
+            passed BOOLEAN,
+            submitted_at TIMESTAMPTZ DEFAULT NOW()
+        )
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_quiz_attempts_student ON quiz_attempts(student_id, quiz_id)",
+        """
+        CREATE TABLE IF NOT EXISTS certificates (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            student_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            course_id UUID NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+            issued_at TIMESTAMPTZ DEFAULT NOW(),
+            verify_token TEXT UNIQUE NOT NULL DEFAULT gen_random_uuid()::TEXT,
+            pdf_url TEXT,
+            UNIQUE (student_id, course_id)
+        )
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_certificates_verify ON certificates(verify_token)",
+        """
+        CREATE TABLE IF NOT EXISTS lesson_resources (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            lesson_id UUID NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+            title TEXT NOT NULL,
+            file_url TEXT NOT NULL,
+            file_type TEXT,
+            file_size_bytes BIGINT,
+            position INTEGER NOT NULL DEFAULT 0,
+            created_at TIMESTAMPTZ DEFAULT NOW()
+        )
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_lesson_resources_lesson ON lesson_resources(lesson_id, position)",
+        # Quiz v1.0 completion
+        "ALTER TABLE lessons ADD COLUMN IF NOT EXISTS has_quiz BOOLEAN DEFAULT FALSE",
+        "ALTER TABLE lessons ADD COLUMN IF NOT EXISTS instructor_notes TEXT",
+        "ALTER TABLE lessons ADD COLUMN IF NOT EXISTS key_takeaways JSONB DEFAULT '[]'::jsonb",
+        "ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS show_answers BOOLEAN DEFAULT TRUE",
+        "ALTER TABLE quiz_questions ADD COLUMN IF NOT EXISTS explanation TEXT",
+        "ALTER TABLE quiz_questions ADD COLUMN IF NOT EXISTS points INTEGER DEFAULT 1",
+        "ALTER TABLE quiz_attempts ADD COLUMN IF NOT EXISTS attempt_number INTEGER DEFAULT 1",
+        """
+        CREATE TABLE IF NOT EXISTS notifications (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            type TEXT NOT NULL,
+            title TEXT NOT NULL,
+            body TEXT,
+            is_read BOOLEAN DEFAULT FALSE,
+            created_at TIMESTAMPTZ DEFAULT NOW()
+        )
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, is_read, created_at DESC)",
+        """
+        CREATE TABLE IF NOT EXISTS learning_activity (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            student_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            activity_date DATE NOT NULL,
+            minutes_watched INTEGER DEFAULT 0,
+            lessons_completed INTEGER DEFAULT 0,
+            quizzes_passed INTEGER DEFAULT 0,
+            updated_at TIMESTAMPTZ DEFAULT NOW(),
+            UNIQUE (student_id, activity_date)
+        )
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_learning_activity_user ON learning_activity(student_id, activity_date DESC)",
+        "ALTER TABLE learning_activity ADD COLUMN IF NOT EXISTS login_count INTEGER DEFAULT 0",
+        "ALTER TABLE learning_activity ADD COLUMN IF NOT EXISTS completion_percentage NUMERIC(5,2) DEFAULT 0",
+        "ALTER TABLE sections ADD COLUMN IF NOT EXISTS has_quiz BOOLEAN DEFAULT FALSE",
+        "ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS section_id UUID REFERENCES sections(id) ON DELETE CASCADE",
+        """
+        DO $$
+        BEGIN
+          IF EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_name = 'quizzes' AND column_name = 'lesson_id'
+          ) THEN
+            UPDATE quizzes q
+            SET section_id = l.section_id
+            FROM lessons l
+            WHERE q.lesson_id = l.id AND q.section_id IS NULL;
+          END IF;
+        END $$;
+        """,
+        "ALTER TABLE quizzes DROP CONSTRAINT IF EXISTS uq_quiz_lesson",
+        "ALTER TABLE quizzes DROP COLUMN IF EXISTS lesson_id",
+        "ALTER TABLE quizzes DROP CONSTRAINT IF EXISTS uq_quiz_section",
+        "ALTER TABLE quizzes ADD CONSTRAINT uq_quiz_section UNIQUE (section_id)",
+        "UPDATE sections SET has_quiz = TRUE WHERE id IN (SELECT section_id FROM quizzes WHERE section_id IS NOT NULL)",
+        "UPDATE lessons SET has_quiz = FALSE",
+        """
+        CREATE TABLE IF NOT EXISTS record_archives (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            archive_type TEXT NOT NULL CHECK (archive_type IN ('course', 'student')),
+            entity_id UUID NOT NULL,
+            title TEXT NOT NULL,
+            snapshot JSONB NOT NULL DEFAULT '{}',
+            stats JSONB NOT NULL DEFAULT '{}',
+            deleted_by UUID NOT NULL REFERENCES users(id),
+            deleted_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_record_archives_type ON record_archives(archive_type, deleted_at DESC)",
+        "CREATE INDEX IF NOT EXISTS idx_record_archives_entity ON record_archives(entity_id)",
+        # P1: full-text course search
+        "ALTER TABLE courses ADD COLUMN IF NOT EXISTS search_vector TSVECTOR",
+        "CREATE INDEX IF NOT EXISTS idx_courses_search ON courses USING GIN(search_vector)",
+        """
+        CREATE OR REPLACE FUNCTION courses_search_vector_update() RETURNS trigger AS $$
+        BEGIN
+          NEW.search_vector :=
+            setweight(to_tsvector('english', coalesce(NEW.title, '')), 'A') ||
+            setweight(to_tsvector('english', coalesce(NEW.description, '')), 'B') ||
+            setweight(to_tsvector('english', coalesce(NEW.category, '')), 'C');
+          RETURN NEW;
+        END
+        $$ LANGUAGE plpgsql;
+        """,
+        "DROP TRIGGER IF EXISTS courses_search_vector_update ON courses",
+        """
+        CREATE TRIGGER courses_search_vector_update
+        BEFORE INSERT OR UPDATE OF title, description, category ON courses
+        FOR EACH ROW EXECUTE FUNCTION courses_search_vector_update();
+        """,
+        """
+        UPDATE courses SET title = title
+        WHERE search_vector IS NULL AND title IS NOT NULL;
+        """,
+        # Wave 3: student notes + course reviews
+        """
+        CREATE TABLE IF NOT EXISTS student_lesson_notes (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            student_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            lesson_id UUID NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+            content TEXT NOT NULL,
+            timestamp_sec INTEGER,
+            created_at TIMESTAMPTZ DEFAULT NOW(),
+            updated_at TIMESTAMPTZ DEFAULT NOW()
+        )
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_student_notes_student ON student_lesson_notes(student_id)",
+        "CREATE INDEX IF NOT EXISTS idx_student_notes_lesson ON student_lesson_notes(lesson_id)",
+        """
+        CREATE TABLE IF NOT EXISTS course_reviews (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            course_id UUID NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+            student_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+            review_text TEXT,
+            created_at TIMESTAMPTZ DEFAULT NOW(),
+            UNIQUE (course_id, student_id)
+        )
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_reviews_course ON course_reviews(course_id, created_at DESC)",
+        # Wave 4: announcements, coupons, enrollment coupon tracking
+        """
+        CREATE TABLE IF NOT EXISTS course_announcements (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            course_id UUID NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+            instructor_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            title TEXT NOT NULL,
+            body TEXT NOT NULL,
+            created_at TIMESTAMPTZ DEFAULT NOW()
+        )
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_announcements_course ON course_announcements(course_id, created_at DESC)",
+        """
+        CREATE TABLE IF NOT EXISTS coupons (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            code TEXT UNIQUE NOT NULL,
+            discount_type TEXT NOT NULL CHECK (discount_type IN ('percent', 'fixed')),
+            discount_val NUMERIC(10,2) NOT NULL,
+            max_uses INTEGER,
+            used_count INTEGER DEFAULT 0,
+            expires_at TIMESTAMPTZ,
+            course_id UUID REFERENCES courses(id) ON DELETE SET NULL,
+            is_active BOOLEAN DEFAULT TRUE,
+            created_at TIMESTAMPTZ DEFAULT NOW()
+        )
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_coupons_code ON coupons(code)",
+        "ALTER TABLE enrollments ADD COLUMN IF NOT EXISTS coupon_id UUID REFERENCES coupons(id) ON DELETE SET NULL",
+        "ALTER TABLE coupons ADD COLUMN IF NOT EXISTS first_enrollment_only BOOLEAN DEFAULT FALSE",
     ]
 
     with engine.begin() as conn:
@@ -100,6 +374,30 @@ def run_migrations() -> None:
         for statement in columns:
             conn.execute(text(statement))
     logger.info("Schema patches applied (Bunny video columns; legacy YouTube columns removed)")
+
+
+def apply_notifications_rls_fix() -> None:
+    """Allow authenticated users to receive Realtime events for their notifications."""
+    if not NOTIFICATIONS_RLS_SQL.is_file():
+        logger.debug("Notifications RLS fix SQL not found at %s", NOTIFICATIONS_RLS_SQL)
+        return
+
+    sql = NOTIFICATIONS_RLS_SQL.read_text(encoding="utf-8")
+    connection = engine.raw_connection()
+    try:
+        cursor = connection.cursor()
+        cursor.execute(sql)
+        connection.commit()
+        logger.info("Applied notifications RLS policies")
+    except Exception as exc:
+        connection.rollback()
+        logger.warning(
+            "Could not apply notifications RLS fix automatically — "
+            "run backend/scripts/fix-notifications-rls.sql in Supabase SQL Editor: %s",
+            exc,
+        )
+    finally:
+        connection.close()
 
 
 def apply_courses_rls_fix() -> None:
@@ -132,3 +430,4 @@ def ensure_schema() -> None:
         return
     run_migrations()
     apply_courses_rls_fix()
+    apply_notifications_rls_fix()

@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import Column, String, DateTime, Numeric, Boolean, ForeignKey, Integer, Text
 
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR, UUID
 
 from sqlalchemy.orm import relationship
 
@@ -35,6 +35,8 @@ class VideoMode(str, enum.Enum):
     SINGLE = "single"
 
     PLAYLIST = "playlist"
+
+    MODULE = "module"
 
 
 
@@ -94,6 +96,8 @@ class Course(Base):
 
     video_mode = Column(String(20), default=VideoMode.SINGLE.value, nullable=False)
 
+    search_vector = Column(TSVECTOR, nullable=True)
+
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
     updated_at = Column(
@@ -135,6 +139,8 @@ class Section(Base):
     order_index = Column(Integer, nullable=False, default=0)
 
     is_locked = Column(Boolean, default=False)
+
+    has_quiz = Column(Boolean, default=False)
 
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
@@ -192,11 +198,20 @@ class Lesson(Base):
 
     video_max_height = Column(Integer, nullable=True)
 
+    video_uploaded_at = Column(DateTime(timezone=True), nullable=True)
+
     order_index = Column(Integer, nullable=False, default=0)
 
     duration_minutes = Column(Integer, default=0)
 
     is_preview = Column(Boolean, default=False)
+    has_quiz = Column(Boolean, default=False)
+
+    chapters = Column(JSONB, nullable=True)  # [{ title, start_seconds, end_seconds }]
+    captions_available = Column(Boolean, default=False)
+    caption_languages = Column(ARRAY(String), nullable=True)
+    instructor_notes = Column(Text, nullable=True)
+    key_takeaways = Column(JSONB, nullable=True)  # list[str]
 
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 

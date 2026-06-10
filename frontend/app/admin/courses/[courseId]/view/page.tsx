@@ -1,15 +1,14 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
-import { Header } from '@/components/header';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
+import { CourseViewerSkeleton } from '@/components/lms/course-viewer-skeleton';
 import { Badge } from '@/components/ui/badge';
 import { VideoPlayer } from '@/components/video-player';
+import { CourseViewerShell } from '@/components/lms/course-viewer-shell';
 import { LessonAnalyticsPanel } from '@/components/lesson-analytics-panel';
 import { AnalyticsTimeseriesSection } from '@/components/analytics-timeseries-section';
 import { getAdminCourse } from '@/lib/data-api';
@@ -21,9 +20,7 @@ interface PageProps {
 }
 
 function collectLessons(course: Course): Lesson[] {
-  const all =
-    course.sections?.flatMap((section) => section.lessons ?? []) ?? [];
-  return all.filter((lesson) => lesson.video_asset_id || lesson.has_video);
+  return course.sections?.flatMap((section) => section.lessons ?? []) ?? [];
 }
 
 export default function AdminCourseViewPage(_props: PageProps) {
@@ -35,12 +32,23 @@ export default function AdminCourseViewPage(_props: PageProps) {
   const [currentLesson, setCurrentLesson] = useState<Lesson | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [seekToSeconds, setSeekToSeconds] = useState<number | null>(null);
 
   const {
     analytics,
     loading: analyticsLoading,
     syncing: analyticsSyncing,
   } = useLessonAnalytics(courseId, currentLesson?.id, user?.id);
+
+  const reloadCourse = useCallback(async () => {
+    if (!courseId) return;
+    const data = await getAdminCourse(courseId);
+    setCourse(data);
+    if (currentLesson) {
+      const updated = collectLessons(data).find((l) => l.id === currentLesson.id);
+      if (updated) setCurrentLesson(updated);
+    }
+  }, [courseId, currentLesson]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -61,127 +69,87 @@ export default function AdminCourseViewPage(_props: PageProps) {
       .finally(() => setLoading(false));
   }, [authLoading, isAuthenticated, user, courseId, router]);
 
+  const currentSection = useMemo(
+    () =>
+      course?.sections?.find((s) =>
+        (s.lessons ?? []).some((l) => l.id === currentLesson?.id)
+      ) ?? null,
+    [course, currentLesson]
+  );
+
   if (authLoading || loading) {
+    return <CourseViewerSkeleton mode="admin" />;
+  }
+
+  if (error || !course || !currentLesson) {
     return (
-      <div className="min-h-screen bg-background">
-        <Header />
-        <main className="container mx-auto max-w-screen-2xl px-4 py-12">
-          <Skeleton className="h-10 w-64" />
-        </main>
+      <div className="min-h-screen bg-background flex items-center justify-center p-8">
+        <p className="text-on-surface-variant">{error || 'Course not found'}</p>
       </div>
     );
   }
-
-  if (error || !course) {
-    return (
-      <div className="min-h-screen bg-background">
-        <Header />
-        <main className="container mx-auto px-4 py-12">
-          <Card className="p-6">{error || 'Course not found'}</Card>
-        </main>
-      </div>
-    );
-  }
-
-  const lessons = collectLessons(course);
-  const isPlaylist = (course.video_mode ?? 'single') === 'playlist';
 
   return (
-    <div className="min-h-screen bg-background">
-      <Header />
-
-      <main className="container mx-auto max-w-screen-2xl space-y-8 px-4 py-8">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-3xl font-bold">{course.title}</h1>
-              <Badge variant={course.status === 'published' ? 'default' : 'secondary'}>
-                {course.status}
-              </Badge>
-            </div>
-            <p className="text-muted-foreground">
-              Preview video and view student engagement analytics (stored in Supabase Storage).
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" asChild>
-              <Link href="/admin/courses">Back</Link>
-            </Button>
-            <Button variant="outline" asChild>
-              <Link href={`/admin/courses/${courseId}`}>Edit Course</Link>
-            </Button>
-          </div>
+    <CourseViewerShell
+      course={course}
+      courseId={courseId}
+      currentLesson={currentLesson}
+      currentSection={currentSection}
+      onLessonSelect={setCurrentLesson}
+      onChapterSeek={(_lesson, startSeconds) => setSeekToSeconds(startSeconds)}
+      mode="admin"
+      backHref="/admin/courses"
+      backLabel="Back to courses"
+      headerActions={
+        <div className="flex items-center gap-2">
+          <Badge
+            variant={course.status === 'published' ? 'default' : 'secondary'}
+            className="hidden sm:inline-flex"
+          >
+            {course.status}
+          </Badge>
+          <Button variant="outline" size="sm" asChild>
+            <Link href={`/admin/courses/${courseId}`}>Edit</Link>
+          </Button>
         </div>
-
-        <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
-          <div className="space-y-6">
-            <Card className="overflow-hidden">
-              <div className="aspect-video bg-black">
-                {currentLesson ? (
-                  <VideoPlayer
-                    courseId={courseId}
-                    lessonId={currentLesson.id}
-                    title={currentLesson.title}
-                    embedPath={`/courses/admin/${courseId}/lessons/${currentLesson.id}/embed`}
-                  />
-                ) : (
-                  <div className="flex h-full items-center justify-center text-white">
-                    No video in this course yet
-                  </div>
-                )}
-              </div>
-              {currentLesson && (
-                <div className="border-t p-4">
-                  <h2 className="text-xl font-semibold">{currentLesson.title}</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Course player uses LMS-hosted playback URLs and tracks watch activity for
-                    analytics below.
-                  </p>
-                </div>
-              )}
-            </Card>
-
-            <AnalyticsTimeseriesSection
-              scope={{ type: 'course', courseId }}
-              title="Course trends over time"
-              compact
-              instructorId={user?.id}
-            />
-
-            <LessonAnalyticsPanel
-              analytics={analytics}
-              loading={analyticsLoading}
-              syncing={analyticsSyncing}
-              courseId={courseId}
-              lessonId={currentLesson?.id}
-              instructorId={user?.id}
-            />
+      }
+      video={
+        currentLesson.has_video || currentLesson.video_asset_id ? (
+          <VideoPlayer
+            courseId={courseId}
+            lessonId={currentLesson.id}
+            title={currentLesson.title}
+            variant="stitch"
+            embedPath={`/courses/admin/${courseId}/lessons/${currentLesson.id}/embed`}
+            chapters={currentLesson.chapters ?? []}
+            seekToSeconds={seekToSeconds}
+            onSeekApplied={() => setSeekToSeconds(null)}
+          />
+        ) : (
+          <div className="flex h-full items-center justify-center text-on-surface-variant">
+            No video for this lesson yet
           </div>
-
-          {isPlaylist && lessons.length > 1 && (
-            <Card className="h-fit p-4">
-              <h3 className="mb-3 font-semibold">Playlist</h3>
-              <ul className="space-y-1">
-                {lessons.map((lesson) => (
-                  <li key={lesson.id}>
-                    <button
-                      type="button"
-                      onClick={() => setCurrentLesson(lesson)}
-                      className={`w-full rounded-md px-3 py-2 text-left text-sm transition-colors ${
-                        currentLesson?.id === lesson.id
-                          ? 'bg-blue-600 text-white'
-                          : 'hover:bg-muted'
-                      }`}
-                    >
-                      {lesson.title}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          )}
+        )
+      }
+      onLessonContentSaved={() => void reloadCourse()}
+      footer={
+        <div className="space-y-8 pt-4 border-t border-surface-variant">
+          <AnalyticsTimeseriesSection
+            scope={{ type: 'course', courseId }}
+            title="Course trends over time"
+            compact
+            instructorId={user?.id}
+          />
+          <LessonAnalyticsPanel
+            analytics={analytics}
+            loading={analyticsLoading}
+            syncing={analyticsSyncing}
+            courseId={courseId}
+            lessonId={currentLesson.id}
+            instructorId={user?.id}
+          />
         </div>
-      </main>
-    </div>
+      }
+    />
   );
 }

@@ -1,15 +1,17 @@
 import { RealtimeChannel } from '@supabase/supabase-js';
 import { Enrollment } from './types';
-import { getSupabaseBrowserClient, isSupabaseConfigured } from './supabase-browser';
+import { getSupabaseBrowserClient } from './supabase-browser';
 import { getStudentEnrollments } from './data-api';
+import { normalizeThumbnailUrl } from './thumbnail-url';
+
+import {
+  DEFAULT_CACHE_TTL_MS,
+  readLocalCache,
+  removeLocalCache,
+  writeLocalCache,
+} from './local-cache';
 
 const CACHE_PREFIX = 'lms:enrollments:';
-const CACHE_TTL_MS = 5 * 60 * 1000;
-
-interface CachedPayload {
-  data: Enrollment[];
-  cachedAt: number;
-}
 
 type SupabaseEnrollmentRow = {
   id: string;
@@ -19,12 +21,20 @@ type SupabaseEnrollmentRow = {
   status: 'active' | 'completed';
   progress_percentage: number | null;
   last_lesson_id: string | null;
+  last_lesson_title?: string | null;
   last_watched_at: string | null;
   courses: Enrollment['courses'] | Enrollment['courses'][] | null;
 };
 
 function mapEnrollment(row: SupabaseEnrollmentRow): Enrollment {
-  const course = Array.isArray(row.courses) ? row.courses[0] : row.courses;
+  const rawCourse = Array.isArray(row.courses) ? row.courses[0] : row.courses;
+  const course = rawCourse
+    ? {
+        ...rawCourse,
+        description: rawCourse.description ?? '',
+        thumbnail_url: normalizeThumbnailUrl(rawCourse.thumbnail_url) ?? '',
+      }
+    : undefined;
   return {
     id: row.id,
     student_id: row.student_id,
@@ -33,38 +43,31 @@ function mapEnrollment(row: SupabaseEnrollmentRow): Enrollment {
     status: row.status,
     progress_percentage: row.progress_percentage ?? 0,
     last_lesson_id: row.last_lesson_id,
+    last_lesson_title: row.last_lesson_title ?? undefined,
     last_watched_at: row.last_watched_at,
-    courses: course ?? undefined,
+    courses: course,
   };
+}
+
+function enrollmentsCacheKey(userId: string): string {
+  return `${CACHE_PREFIX}${userId}`;
 }
 
 export function readEnrollmentsCache(userId: string): Enrollment[] | null {
-  if (typeof window === 'undefined') return null;
+  const entry = readLocalCache<Enrollment[]>(
+    enrollmentsCacheKey(userId),
+    DEFAULT_CACHE_TTL_MS
+  );
+  if (!entry || entry.stale) return null;
+  return entry.data;
+}
 
-  try {
-    const raw = localStorage.getItem(`${CACHE_PREFIX}${userId}`);
-    if (!raw) return null;
-
-    const parsed = JSON.parse(raw) as CachedPayload;
-    if (Date.now() - parsed.cachedAt > CACHE_TTL_MS) {
-      return null;
-    }
-
-    return parsed.data;
-  } catch {
-    return null;
-  }
+export function invalidateEnrollmentsCache(userId: string): void {
+  removeLocalCache(enrollmentsCacheKey(userId));
 }
 
 export function writeEnrollmentsCache(userId: string, data: Enrollment[]): void {
-  if (typeof window === 'undefined') return;
-
-  const payload: CachedPayload = {
-    data,
-    cachedAt: Date.now(),
-  };
-
-  localStorage.setItem(`${CACHE_PREFIX}${userId}`, JSON.stringify(payload));
+  writeLocalCache(enrollmentsCacheKey(userId), data);
 }
 
 export async function fetchEnrollmentsFromSupabase(
@@ -114,18 +117,10 @@ export async function fetchEnrollmentsFromSupabase(
 
 export async function loadStudentEnrollments(
   userId: string,
-  accessToken: string
+  _accessToken: string
 ): Promise<Enrollment[]> {
-  if (isSupabaseConfigured()) {
-    try {
-      const enrollments = await fetchEnrollmentsFromSupabase(userId, accessToken);
-      writeEnrollmentsCache(userId, enrollments);
-      return enrollments;
-    } catch (error) {
-      console.warn('[enrollments] Supabase fetch failed, falling back to API:', error);
-    }
-  }
-
+  // Reads use the FastAPI backend (service-role DB). Direct Supabase joins on
+  // enrollments↔courses can hit RLS recursion (42P17) on the users table.
   const enrollments = await getStudentEnrollments();
   writeEnrollmentsCache(userId, enrollments);
   return enrollments;
@@ -149,6 +144,11 @@ export function subscribeToEnrollments(
         table: 'enrollments',
         filter: `student_id=eq.${userId}`,
       },
+      () => onChange()
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'progress' },
       () => onChange()
     )
     .subscribe();

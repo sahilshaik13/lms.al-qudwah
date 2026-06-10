@@ -1,9 +1,11 @@
+import uuid
 from typing import List, Optional
 from uuid import UUID
 from datetime import datetime, timezone
 
 from fastapi import HTTPException, status
 from sqlalchemy import func
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.models.course import Course, Lesson, Section
@@ -19,13 +21,14 @@ from app.schemas.lesson_analytics import (
     LessonCommentResponse,
     RetentionBucket,
 )
-from app.services.analytics_storage_service import (
+from app.services.watch_analytics_service import (
     BUCKET_SIZE_SECONDS,
-    load_lesson_watch_snapshot,
-    parse_watch_metrics,
-    record_watch_heartbeat_storage,
+    get_lesson_watch_metrics_db,
+    record_watch_heartbeat_db,
 )
 from app.services.analytics_cache_invalidate import invalidate_for_course
+from app.core.config import settings
+from app.services.bunny_stream_service import get_video_statistics
 
 # Re-export for tests / callers
 __all__ = ["BUCKET_SIZE_SECONDS"]
@@ -68,33 +71,36 @@ def record_watch_heartbeat(
     if not enrollment:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not enrolled")
 
-    try:
-        record_watch_heartbeat_storage(course_id, lesson_id, user_id, position_seconds)
-    except Exception:
-        # Storage unavailable — still update enrollment progress below
-        pass
+    record_watch_heartbeat_db(db, user_id, lesson_id, position_seconds)
 
-    # DB source of truth for resume position + retention (replaces JSON-in-Storage reliance).
-    watch_session = (
-        db.query(LessonWatchSession)
-        .filter(
-            LessonWatchSession.lesson_id == lesson_id,
-            LessonWatchSession.user_id == user_id,
-        )
-        .first()
+    from app.services.learning_activity_service import record_watch_minutes
+
+    record_watch_minutes(db, user_id, position_seconds=position_seconds)
+
+    # DB source of truth for resume position + retention.
+    # Upsert avoids duplicate-key races when concurrent heartbeats arrive (player polls + timeupdate).
+    now = datetime.now(timezone.utc)
+    watch_insert = insert(LessonWatchSession).values(
+        id=uuid.uuid4(),
+        lesson_id=lesson_id,
+        user_id=user_id,
+        last_position_seconds=position_seconds,
+        last_reported_position=position_seconds,
+        total_watch_seconds=BUCKET_SIZE_SECONDS,
+        updated_at=now,
     )
-    if watch_session:
-        watch_session.last_position_seconds = position_seconds
-        watch_session.total_watch_seconds = (watch_session.total_watch_seconds or 0) + 5
-    else:
-        db.add(
-            LessonWatchSession(
-                lesson_id=lesson_id,
-                user_id=user_id,
-                last_position_seconds=position_seconds,
-                total_watch_seconds=5,
-            )
+    db.execute(
+        watch_insert.on_conflict_do_update(
+            index_elements=["lesson_id", "user_id"],
+            set_={
+                "last_position_seconds": position_seconds,
+                "last_reported_position": position_seconds,
+                "total_watch_seconds": LessonWatchSession.total_watch_seconds
+                + BUCKET_SIZE_SECONDS,
+                "updated_at": now,
+            },
         )
+    )
 
     # Continue-where-you-left-off: remember the last lesson watched on this enrollment.
     enrollment.last_lesson_id = lesson_id
@@ -138,13 +144,28 @@ def set_lesson_reaction(
         .filter(LessonReaction.lesson_id == lesson_id, LessonReaction.user_id == user_id)
         .first()
     )
-    if existing:
-        if existing.reaction == reaction:
-            db.delete(existing)
-        else:
-            existing.reaction = reaction
-    else:
-        db.add(LessonReaction(lesson_id=lesson_id, user_id=user_id, reaction=reaction))
+    if existing and existing.reaction == reaction:
+        db.query(LessonReaction).filter(
+            LessonReaction.lesson_id == lesson_id,
+            LessonReaction.user_id == user_id,
+        ).delete(synchronize_session=False)
+        db.commit()
+        invalidate_for_course(db, course_id)
+        return
+
+    # Upsert avoids duplicate-key races when the user double-clicks Like/Dislike.
+    reaction_insert = insert(LessonReaction).values(
+        id=uuid.uuid4(),
+        lesson_id=lesson_id,
+        user_id=user_id,
+        reaction=reaction,
+    )
+    db.execute(
+        reaction_insert.on_conflict_do_update(
+            index_elements=["lesson_id", "user_id"],
+            set_={"reaction": reaction},
+        )
+    )
     db.commit()
     invalidate_for_course(db, course_id)
 
@@ -188,11 +209,25 @@ def get_lesson_analytics(
     if not lesson:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lesson not found")
 
-    snapshot = load_lesson_watch_snapshot(course_id, lesson_id)
-    watch_metrics = parse_watch_metrics(snapshot)
+    watch_metrics = get_lesson_watch_metrics_db(db, lesson_id)
 
     unique_viewers = watch_metrics["unique_viewers"]
     total_watch_seconds = watch_metrics["total_watch_seconds"]
+    bunny_views = None
+    bunny_total_watch_seconds = None
+    bunny_average_watch_seconds = None
+    if lesson.video_asset_id and settings.bunny_stream_enabled:
+        try:
+            bunny_stats = get_video_statistics(lesson.video_asset_id)
+            bunny_views = bunny_stats.views or None
+            bunny_total_watch_seconds = bunny_stats.total_watch_time or None
+            bunny_average_watch_seconds = bunny_stats.average_watch_time or None
+            if bunny_stats.views:
+                unique_viewers = max(unique_viewers, bunny_stats.views)
+            if bunny_stats.total_watch_time:
+                total_watch_seconds = max(total_watch_seconds, bunny_stats.total_watch_time)
+        except Exception:
+            pass
     retention = [
         RetentionBucket(**row) for row in watch_metrics["retention"]
     ]
@@ -257,6 +292,9 @@ def get_lesson_analytics(
         lesson_title=lesson.title,
         unique_viewers=unique_viewers,
         total_watch_seconds=int(total_watch_seconds),
+        bunny_views=bunny_views,
+        bunny_total_watch_seconds=bunny_total_watch_seconds,
+        bunny_average_watch_seconds=bunny_average_watch_seconds,
         completed_count=completed_count,
         likes=likes,
         dislikes=dislikes,

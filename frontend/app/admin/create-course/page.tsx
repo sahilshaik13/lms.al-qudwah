@@ -3,42 +3,75 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
-import { Header } from '@/components/header';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
+import { AdminShell } from '@/components/lms/admin-shell';
+import { CourseCreationStepper } from '@/components/lms/create-course/course-creation-stepper';
+import {
+  StepDetails,
+  StepDetailsHeader,
+  type EnrollmentType,
+} from '@/components/lms/create-course/step-details';
+import { StepCurriculum } from '@/components/lms/create-course/step-curriculum';
+import { StepReview } from '@/components/lms/create-course/step-review';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import {
-  CourseVideoEditor,
-  emptyContentDraft,
-  validateContentDraft,
-  type CourseContentDraft,
-} from '@/components/course-video-editor';
-import { CourseThumbnailUpload } from '@/components/course-thumbnail-upload';
-import { createCourseWithContent, uploadCourseThumbnail } from '@/lib/data-api';
+  curriculumToSyncPayload,
+  emptyCurriculumDraft,
+  validateCurriculumDraft,
+  validateCurriculumExtrasSaved,
+  mergeCurriculumFromCourse,
+  type CourseCurriculumDraft,
+  type CurriculumSaveError,
+} from '@/lib/curriculum-draft';
+import {
+  createCourse,
+  createCourseWithContent,
+  syncCourseContent,
+  publishCourse,
+  updateCourse,
+  uploadCourseThumbnail,
+  uploadDraftThumbnail,
+} from '@/lib/data-api';
+import { normalizeThumbnailUrl } from '@/lib/thumbnail-url';
+import { validateThumbnailFile } from '@/lib/thumbnail-validation';
 import { invalidateAdminCoursesCache, invalidatePublicCoursesCache } from '@/lib/courses-supabase';
 import { invalidateAdminAnalyticsCache } from '@/lib/admin-analytics-cache';
-import { formatPriceForInput, parsePriceForApi } from '@/lib/price';
+import { parsePriceForApi } from '@/lib/price';
 import {
   clearCreateCourseDraft,
-  readCreateCourseDraft,
+  dataUrlToFile,
+  loadCreateCourseDraft,
+  persistCreateCourseDraft,
+  readFileAsDataUrl,
   refreshDraftVideoStatuses,
-  writeCreateCourseDraft,
+  type CreateCourseDraft,
 } from '@/lib/create-course-draft';
-
 import { Skeleton } from '@/components/ui/skeleton';
+
+type WizardStep = 1 | 2 | 3;
 
 export default function CreateCoursePage() {
   const router = useRouter();
   const { isAuthenticated, user, loading: authLoading } = useAuth();
+
+  const [step, setStep] = useState<WizardStep>(1);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [category, setCategory] = useState('');
+  const [level, setLevel] = useState('');
+  const [enrollmentType, setEnrollmentType] = useState<EnrollmentType>('free');
   const [price, setPrice] = useState('');
+  const [publishImmediately, setPublishImmediately] = useState(true);
   const [thumbnailFile, setThumbnailFile] = useState<File | null>(null);
-  const [content, setContent] = useState<CourseContentDraft>(emptyContentDraft());
+  const [thumbnailUrl, setThumbnailUrl] = useState<string | null>(null);
+  const [thumbnailDataUrl, setThumbnailDataUrl] = useState<string | null>(null);
+  const [thumbnailFilename, setThumbnailFilename] = useState<string | null>(null);
+  const [thumbnailMimeType, setThumbnailMimeType] = useState<string | null>(null);
+  const [curriculum, setCurriculum] = useState<CourseCurriculumDraft>(emptyCurriculumDraft());
   const [error, setError] = useState('');
+  const [curriculumSaveErrors, setCurriculumSaveErrors] = useState<CurriculumSaveError[]>(
+    []
+  );
+  const [draftCourseId, setDraftCourseId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [draftRestored, setDraftRestored] = useState(false);
   const [hydratingDraft, setHydratingDraft] = useState(true);
@@ -47,10 +80,37 @@ export default function CreateCoursePage() {
 
   const handleCancel = () => {
     draftDiscardedRef.current = true;
-    if (user?.id) {
-      clearCreateCourseDraft(user.id);
-    }
+    if (user?.id) void clearCreateCourseDraft(user.id);
     router.push('/admin/courses');
+  };
+
+  const applySavedDraft = (saved: CreateCourseDraft) => {
+    setTitle(saved.title);
+    setDescription(saved.description);
+    setPrice(saved.price);
+    setCategory(saved.category ?? '');
+    setLevel(saved.level ?? '');
+    setEnrollmentType(saved.enrollmentType ?? 'free');
+    setStep(saved.step ?? 1);
+    setPublishImmediately(saved.publishImmediately ?? false);
+    setCurriculum(saved.curriculum);
+    setDraftRestored(true);
+
+    if (saved.thumbnailUrl) {
+      setThumbnailUrl(normalizeThumbnailUrl(saved.thumbnailUrl) ?? saved.thumbnailUrl);
+      setThumbnailDataUrl(null);
+    } else if (saved.thumbnailDataUrl) {
+      setThumbnailDataUrl(saved.thumbnailDataUrl);
+      setThumbnailFilename(saved.thumbnailFilename ?? 'thumbnail.jpg');
+      setThumbnailMimeType(saved.thumbnailMimeType ?? null);
+      setThumbnailFile(
+        dataUrlToFile(
+          saved.thumbnailDataUrl,
+          saved.thumbnailFilename ?? 'thumbnail.jpg',
+          saved.thumbnailMimeType
+        )
+      );
+    }
   };
 
   useEffect(() => {
@@ -64,26 +124,21 @@ export default function CreateCoursePage() {
     if (!user?.id || draftHydratedRef.current) return;
     draftHydratedRef.current = true;
 
-    const saved = readCreateCourseDraft(user.id);
-    if (!saved) {
-      setHydratingDraft(false);
-      return;
-    }
+    void loadCreateCourseDraft(user.id)
+      .then((saved) => {
+        if (!saved) return;
 
-    setTitle(saved.title);
-    setDescription(saved.description);
-    setPrice(saved.price);
-    setContent(saved.content);
-    setDraftRestored(true);
+        applySavedDraft(saved);
 
-    const hasUploadedVideos = saved.content.lessons.some((lesson) => lesson.video_asset_id);
-    if (!hasUploadedVideos) {
-      setHydratingDraft(false);
-      return;
-    }
+        const hasUploadedVideos = saved.curriculum.modules.some((m) =>
+          m.lessons.some((lesson) => lesson.video_asset_id)
+        );
+        if (!hasUploadedVideos) return;
 
-    void refreshDraftVideoStatuses(saved.content)
-      .then((refreshed) => setContent(refreshed))
+        return refreshDraftVideoStatuses(saved.curriculum).then((refreshed) =>
+          setCurriculum(refreshed)
+        );
+      })
       .finally(() => setHydratingDraft(false));
   }, [user?.id]);
 
@@ -93,77 +148,188 @@ export default function CreateCoursePage() {
     const hasData =
       title.trim() ||
       description.trim() ||
+      category ||
+      level ||
       price.trim() ||
-      content.lessons.some(
-        (lesson) =>
-          lesson.video_asset_id ||
-          lesson.title.trim() ||
-          lesson.upload_filename ||
-          lesson.description?.trim()
+      thumbnailUrl ||
+      thumbnailDataUrl ||
+      curriculum.modules.some((m) =>
+        m.lessons.some(
+          (lesson) =>
+            lesson.video_asset_id ||
+            lesson.title.trim() ||
+            lesson.upload_filename ||
+            lesson.description?.trim()
+        )
       );
 
     if (!hasData) {
-      clearCreateCourseDraft(user.id);
+      void clearCreateCourseDraft(user.id);
       return;
     }
 
     const timer = window.setTimeout(() => {
-      writeCreateCourseDraft(user.id, {
+      void persistCreateCourseDraft(user.id, {
         title,
         description,
         price,
-        content,
+        category,
+        level,
+        enrollmentType,
+        step,
+        publishImmediately,
+        curriculum,
+        thumbnailUrl,
+        thumbnailDataUrl,
+        thumbnailFilename,
+        thumbnailMimeType,
         savedAt: Date.now(),
       });
     }, 400);
 
     return () => window.clearTimeout(timer);
-  }, [user?.id, title, description, price, content, hydratingDraft]);
+  }, [
+    user?.id,
+    title,
+    description,
+    price,
+    category,
+    level,
+    enrollmentType,
+    step,
+    publishImmediately,
+    curriculum,
+    thumbnailUrl,
+    thumbnailDataUrl,
+    thumbnailFilename,
+    thumbnailMimeType,
+    hydratingDraft,
+  ]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleThumbnailChange = (file: File | null) => {
+    if (!file) {
+      setThumbnailFile(null);
+      setThumbnailUrl(null);
+      setThumbnailDataUrl(null);
+      setThumbnailFilename(null);
+      setThumbnailMimeType(null);
+      return;
+    }
+
+    const thumbError = validateThumbnailFile(file);
+    if (thumbError) {
+      setError(thumbError);
+      return;
+    }
+
     setError('');
+    setThumbnailFile(file);
+    setThumbnailFilename(file.name);
+    setThumbnailMimeType(file.type);
+    void uploadDraftThumbnail(file)
+      .then(({ thumbnail_url }) => {
+        setThumbnailUrl(normalizeThumbnailUrl(thumbnail_url) ?? thumbnail_url);
+        setThumbnailDataUrl(null);
+      })
+      .catch(() => {
+        void readFileAsDataUrl(file).then((dataUrl) => {
+          setThumbnailDataUrl(dataUrl);
+          setThumbnailUrl(null);
+        });
+      });
+  };
 
+  const validateStep1 = () => {
     if (!title.trim()) {
       setError('Course title is required');
-      return;
+      return false;
     }
+    if (enrollmentType === 'paid' && !parsePriceForApi(price)) {
+      setError('Enter a valid tuition amount or choose Free Access');
+      return false;
+    }
+    setError('');
+    return true;
+  };
 
-    const contentError = validateContentDraft(content);
+  const validateStep2 = () => {
+    const contentError = validateCurriculumDraft(curriculum);
     if (contentError) {
+      setCurriculumSaveErrors([]);
       setError(contentError);
-      return;
+      return false;
     }
+    const extras = validateCurriculumExtrasSaved(curriculum, {
+      requireCourseIds: Boolean(draftCourseId),
+    });
+    if (!extras.ok) {
+      setCurriculumSaveErrors(extras.errors);
+      setError(extras.summary ?? 'Save all lesson extras before continuing.');
+      return false;
+    }
+    setCurriculumSaveErrors([]);
+    setError('');
+    return true;
+  };
+
+  const ensureDraftCourse = async (): Promise<string | null> => {
+    if (draftCourseId) return draftCourseId;
+    const parsedPrice = parsePriceForApi(enrollmentType === 'paid' ? price : '');
+    // Step 1: save course metadata only — videos/modules are added in step 2.
+    const course = await createCourse({
+      title: title.trim(),
+      description: description.trim() || undefined,
+      category: category || undefined,
+      level: level || undefined,
+      price: parsedPrice,
+      video_mode: 'module',
+      thumbnail_url: thumbnailUrl ?? undefined,
+    });
+    setDraftCourseId(course.id);
+    return course.id;
+  };
+
+  const handleEnrollmentTypeChange = (type: EnrollmentType) => {
+    setEnrollmentType(type);
+    if (type === 'free') setPrice('');
+  };
+
+  const submitCourse = async () => {
+    if (!validateStep1() || !validateStep2()) return;
 
     setLoading(true);
+    setError('');
     try {
-      const parsedPrice = parsePriceForApi(price);
+      const parsedPrice = parsePriceForApi(enrollmentType === 'paid' ? price : '');
 
-      const filledLessons = content.lessons
-        .filter((l) => l.video_asset_id)
-        .map((lesson, index) => ({
-          title: lesson.title.trim() || undefined,
-          video_asset_id: lesson.video_asset_id,
-          video_status: lesson.video_status,
-          video_duration_seconds: lesson.video_duration_seconds,
-          video_max_height: lesson.video_max_height,
-          description: lesson.description?.trim() || undefined,
-          order_index: index,
-        }));
+      const syncPayload = curriculumToSyncPayload(curriculum);
 
-      let course = await createCourseWithContent({
-        title: title.trim(),
-        description: description.trim() || undefined,
-        price: parsedPrice,
-        video_mode: content.video_mode,
-        content: {
-          video_mode: content.video_mode,
-          lessons: filledLessons,
-        },
-      });
+      let course = draftCourseId
+        ? await syncCourseContent(draftCourseId, syncPayload)
+        : await createCourseWithContent({
+            title: title.trim(),
+            description: description.trim() || undefined,
+            category: category || undefined,
+            level: level || undefined,
+            price: parsedPrice,
+            video_mode: 'module',
+            thumbnail_url: thumbnailUrl ?? undefined,
+            content: syncPayload,
+          });
 
       if (thumbnailFile) {
+        const thumbError = validateThumbnailFile(thumbnailFile);
+        if (thumbError) {
+          setError(thumbError);
+          return;
+        }
         course = await uploadCourseThumbnail(course.id, thumbnailFile);
+      } else if (thumbnailUrl && !course.thumbnail_url) {
+        course = await updateCourse(course.id, { thumbnail_url: thumbnailUrl });
+      }
+
+      if (publishImmediately) {
+        course = await publishCourse(course.id);
       }
 
       if (user?.id) {
@@ -171,12 +337,9 @@ export default function CreateCoursePage() {
         invalidateAdminAnalyticsCache(user.id);
       }
       invalidatePublicCoursesCache();
+      await clearCreateCourseDraft(user?.id ?? '');
 
-      if (user?.id) {
-        clearCreateCourseDraft(user.id);
-      }
-
-      router.push(`/admin/courses/${course.id}`);
+      router.push(publishImmediately ? '/courses' : `/admin/courses/${course.id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create course');
     } finally {
@@ -186,105 +349,144 @@ export default function CreateCoursePage() {
 
   if (authLoading || hydratingDraft || !isAuthenticated || user?.role !== 'admin') {
     return (
-      <div className="min-h-screen bg-background">
-        <Header />
-        <main className="container mx-auto max-w-2xl px-4 py-12">
-          <Skeleton className="h-10 w-64" />
-        </main>
-      </div>
+      <AdminShell pageTitle="Create Course" activeNav="/admin/create-course">
+        <div className="max-w-4xl mx-auto relative">
+          <div className="cinematic-glow" />
+          <Skeleton className="h-10 w-64 mb-8" />
+          <Skeleton className="h-96 w-full rounded-xl" />
+        </div>
+      </AdminShell>
     );
   }
 
   return (
-    <div className="min-h-screen bg-background">
-      <Header />
-      <main className="container mx-auto max-w-2xl px-4 py-12">
-        <Card className="space-y-6 p-6">
-          <div>
-            <h1 className="text-2xl font-bold">Create New Course</h1>
-            <p className="text-muted-foreground">
-              Add course details and upload a single video or playlist through Bunny Stream.
-            </p>
-          </div>
+    <AdminShell pageTitle="Create Course" activeNav="/admin/create-course">
+      <div className="max-w-4xl mx-auto relative pb-stack-lg">
+        <div className="cinematic-glow" />
+        <StepDetailsHeader />
+        <CourseCreationStepper current={step} variant="hero" />
 
-          {draftRestored && (
-            <Alert>
-              <AlertDescription>
-                Your draft was restored from this browser. Videos still in Bunny Stream are
-                re-linked automatically; missing uploads are cleared so you can upload again.
-                Re-select a thumbnail if you had chosen one.
-              </AlertDescription>
-            </Alert>
-          )}
+        {draftRestored && step === 1 && (
+          <Alert className="mb-stack-md border-outline-variant bg-surface-container">
+            <AlertDescription className="text-on-surface-variant">
+              Your draft was restored from the server, including videos, modules, and thumbnail.
+            </AlertDescription>
+          </Alert>
+        )}
 
-          {error && (
-            <Alert variant="destructive">
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          )}
+        {step === 1 && (
+          <StepDetails
+            title={title}
+            description={description}
+            category={category}
+            level={level}
+            enrollmentType={enrollmentType}
+            price={price}
+            onTitleChange={setTitle}
+            onDescriptionChange={setDescription}
+            onCategoryChange={setCategory}
+            onLevelChange={setLevel}
+            onEnrollmentTypeChange={handleEnrollmentTypeChange}
+            onPriceChange={setPrice}
+            onCancel={handleCancel}
+            onNext={async () => {
+              if (!validateStep1()) return;
+              setLoading(true);
+              setError('');
+              try {
+                await ensureDraftCourse();
+                setStep(2);
+              } catch (err) {
+                setError(err instanceof Error ? err.message : 'Failed to prepare course');
+              } finally {
+                setLoading(false);
+              }
+            }}
+            error={error}
+            loading={loading}
+          />
+        )}
 
-          <form onSubmit={handleSubmit} className="space-y-6">
-            <div className="space-y-4">
-              <h2 className="font-semibold">Course details</h2>
-              <div className="space-y-2">
-                <Label htmlFor="title">Course Title *</Label>
-                <Input
-                  id="title"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="description">Description</Label>
-                <Textarea
-                  id="description"
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  rows={3}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="price">Price (USD)</Label>
-                <Input
-                  id="price"
-                  type="text"
-                  inputMode="decimal"
-                  placeholder="Leave empty for free"
-                  value={price}
-                  onChange={(e) => setPrice(e.target.value)}
-                />
-                <p className="text-xs text-muted-foreground">
-                  Enter amount like 20.00, or leave blank for a free course.
-                </p>
-              </div>
+        {step === 2 && (
+          <StepCurriculum
+            curriculum={curriculum}
+            onCurriculumChange={(next) => {
+              setCurriculum(next);
+              setCurriculumSaveErrors([]);
+            }}
+            courseId={draftCourseId ?? undefined}
+            thumbnailFile={thumbnailFile}
+            thumbnailUrl={thumbnailUrl ?? thumbnailDataUrl}
+            onThumbnailChange={handleThumbnailChange}
+            disabled={loading}
+            loading={loading}
+            error={error}
+            saveErrors={curriculumSaveErrors}
+            onBack={() => {
+              setError('');
+              setCurriculumSaveErrors([]);
+              setStep(1);
+            }}
+            onNext={async () => {
+              if (!validateStep2()) return;
+              if (!draftCourseId) {
+                setError('Course draft is missing — go back to step 1 and try again.');
+                return;
+              }
+              setLoading(true);
+              setError('');
+              try {
+                const updated = await syncCourseContent(
+                  draftCourseId,
+                  curriculumToSyncPayload(curriculum)
+                );
+                setCurriculum((prev) => mergeCurriculumFromCourse(prev, updated));
+                const extras = validateCurriculumExtrasSaved(
+                  mergeCurriculumFromCourse(curriculum, updated),
+                  { requireCourseIds: true }
+                );
+                if (!extras.ok) {
+                  setCurriculumSaveErrors(extras.errors);
+                  setError(extras.summary ?? 'Save all lesson extras before continuing.');
+                  return;
+                }
+                setCurriculumSaveErrors([]);
+                setStep(3);
+              } catch (err) {
+                setError(err instanceof Error ? err.message : 'Failed to sync curriculum');
+              } finally {
+                setLoading(false);
+              }
+            }}
+          />
+        )}
 
-              <CourseThumbnailUpload
-                thumbnailUrl={null}
-                pendingFile={thumbnailFile}
-                onPendingFileChange={setThumbnailFile}
-                disabled={loading}
-              />
-            </div>
-
-            <CourseVideoEditor
-              value={content}
-              onChange={setContent}
-              disabled={loading}
-              uploading={loading}
-            />
-
-            <div className="flex gap-3">
-              <Button type="button" variant="outline" onClick={handleCancel}>
-                Cancel
-              </Button>
-              <Button type="submit" className="bg-blue-600 hover:bg-blue-700" disabled={loading}>
-                {loading ? 'Creating...' : 'Create Course'}
-              </Button>
-            </div>
-          </form>
-        </Card>
-      </main>
-    </div>
+        {step === 3 && (
+          <StepReview
+            title={title}
+            description={description}
+            category={category}
+            level={level}
+            price={price}
+            enrollmentType={enrollmentType}
+            thumbnailFile={thumbnailFile}
+            thumbnailUrl={thumbnailUrl ?? thumbnailDataUrl}
+            curriculum={curriculum}
+            publishImmediately={publishImmediately}
+            onPublishImmediatelyChange={(value) => {
+              if (!loading) setPublishImmediately(value);
+            }}
+            error={error}
+            loading={loading}
+            onBack={() => {
+              setError('');
+              setStep(2);
+            }}
+            onSubmit={() => void submitCourse()}
+            submitLabel={publishImmediately ? 'Publish Course' : 'Save as draft'}
+          />
+        )}
+      </div>
+    </AdminShell>
   );
 }

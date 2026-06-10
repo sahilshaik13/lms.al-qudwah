@@ -7,7 +7,18 @@ from app.models.lesson_engagement import (
     LessonReaction,
     LessonWatchBucket,
     LessonWatchSession,
+    WatchEvent,
 )
+from app.models.quiz import Quiz, QuizAttempt, QuizQuestion
+from app.models.certificate import Certificate
+from app.models.lesson_resource import LessonResource
+from app.models.notification import Notification
+from app.models.learning_activity import LearningActivity
+from app.models.record_archive import RecordArchive
+from app.models.student_lesson_note import StudentLessonNote
+from app.models.course_review import CourseReview
+from app.models.course_announcement import CourseAnnouncement
+from app.models.coupon import Coupon
 from sqlalchemy.orm import relationship
 
 # Add relationships to User model after all models are imported

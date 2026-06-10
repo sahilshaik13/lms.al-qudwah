@@ -33,6 +33,7 @@ class EnrollmentBase(BaseModel):
 
 class EnrollmentCreate(EnrollmentBase):
     course_id: UUID
+    coupon_code: Optional[str] = None
 
 
 class EnrollmentResponse(EnrollmentBase):
@@ -43,6 +44,7 @@ class EnrollmentResponse(EnrollmentBase):
     status: EnrollmentStatus
     progress_percentage: Optional[float] = 0
     last_lesson_id: Optional[UUID] = None
+    last_lesson_title: Optional[str] = None
     last_watched_at: Optional[datetime] = None
     course: Optional[CourseListResponse] = None
 

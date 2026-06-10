@@ -1,8 +1,10 @@
+from functools import lru_cache
 from uuid import UUID
 import time
 
 import jwt
 from fastapi import HTTPException, status
+from jwt import PyJWKClient
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -14,14 +16,6 @@ from app.schemas.auth import (
     LoginMethodsResponse,
     SignUpComplete,
     UserSettingsUpdate,
-)
-from app.services.mfa_service import (
-    generate_phone_otp,
-    generate_totp_secret,
-    send_phone_otp_via_twilio,
-    store_phone_otp,
-    verify_phone_otp,
-    verify_totp,
 )
 
 
@@ -60,97 +54,16 @@ def create_supabase_access_token(user_id: str, email: str) -> str:
     return jwt.encode(payload, settings.SUPABASE_JWT_SECRET, algorithm="HS256")
 
 
-def _apply_login_method_flags(user: User, data: SignUpComplete | UserSettingsUpdate) -> None:
-    user.mfa_totp_enabled = bool(getattr(data, "mfa_totp_enabled", user.mfa_totp_enabled))
-    user.mfa_phone_otp_enabled = bool(
-        getattr(data, "mfa_phone_otp_enabled", user.mfa_phone_otp_enabled)
-    )
-    user.login_email_password_enabled = True
-    user.login_email_password_totp_enabled = user.mfa_totp_enabled
-    user.login_phone_otp_enabled = user.mfa_phone_otp_enabled
-
-    primary = getattr(data, "primary_login_method", None)
-    if primary is not None:
-        primary_value = primary.value if hasattr(primary, "value") else str(primary)
-        user.primary_login_method = primary_value
-
-
-def _validate_primary_method(user: User) -> None:
-    enabled = {m.method.value for m in get_login_methods_for_user(user) if m.enabled}
-    if user.primary_login_method not in enabled:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Primary login method must be one of your enabled methods",
-        )
-
-
-def _resolve_email_login_method(user: User) -> LoginMethod | None:
-    """Return the single email-based login option shown at sign-in (never both)."""
-    has_basic = bool(user.login_email_password_enabled)
-    has_totp = bool(user.login_email_password_totp_enabled and user.mfa_totp_enabled)
-
-    if not has_basic and not has_totp:
-        return None
-
-    primary = user.primary_login_method
-
-    if primary == LoginMethod.EMAIL_PASSWORD.value:
-        return LoginMethod.EMAIL_PASSWORD if has_basic else None
-
-    if primary == LoginMethod.EMAIL_PASSWORD_TOTP.value:
-        return LoginMethod.EMAIL_PASSWORD_TOTP if has_totp else None
-
-    # Primary is phone OTP, passkey, etc. — prefer authenticator over plain password when enabled
-    if has_totp:
-        return LoginMethod.EMAIL_PASSWORD_TOTP
-    if has_basic:
-        return LoginMethod.EMAIL_PASSWORD
-    return None
-
-
 def get_login_methods_for_user(user: User) -> list[LoginMethodInfo]:
-    labels = {
-        LoginMethod.EMAIL_PASSWORD.value: "Email & Password",
-        LoginMethod.EMAIL_PASSWORD_TOTP.value: "Email, Password & Authenticator",
-        LoginMethod.PHONE_OTP.value: "Phone Number OTP",
-        LoginMethod.PASSKEY.value: "Passkey (Coming Soon)",
-    }
-
-    visible: list[LoginMethodInfo] = []
-
-    email_method = _resolve_email_login_method(user)
-    if email_method:
-        visible.append(
-            LoginMethodInfo(
-                method=email_method,
-                label=labels[email_method.value],
-                enabled=True,
-                is_primary=user.primary_login_method == email_method.value,
-            )
+    _ = user
+    return [
+        LoginMethodInfo(
+            method=LoginMethod.EMAIL_PASSWORD,
+            label="Email & Password",
+            enabled=True,
+            is_primary=True,
         )
-
-    if user.login_phone_otp_enabled and user.mfa_phone_otp_enabled:
-        visible.append(
-            LoginMethodInfo(
-                method=LoginMethod.PHONE_OTP,
-                label=labels[LoginMethod.PHONE_OTP.value],
-                enabled=True,
-                is_primary=user.primary_login_method == LoginMethod.PHONE_OTP.value,
-            )
-        )
-
-    if user.passkey_enabled:
-        visible.append(
-            LoginMethodInfo(
-                method=LoginMethod.PASSKEY,
-                label=labels[LoginMethod.PASSKEY.value],
-                enabled=True,
-                is_primary=user.primary_login_method == LoginMethod.PASSKEY.value,
-            )
-        )
-
-    visible.sort(key=lambda m: (not m.is_primary, m.label))
-    return visible
+    ]
 
 
 def get_login_methods(db: Session, email: str) -> LoginMethodsResponse:
@@ -212,25 +125,19 @@ def ensure_user_profile(
     return profile
 
 
-def register_user(db: Session, user_in: SignUpComplete, totp_secret: str | None = None) -> User:
-    if user_in.mfa_totp_enabled:
-        if not totp_secret or not user_in.totp_code:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Authenticator setup is required when MFA is enabled",
-            )
-        if not verify_totp(totp_secret, user_in.totp_code):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid authenticator code",
-            )
+def _apply_email_password_only(user: User) -> None:
+    user.mfa_totp_enabled = False
+    user.mfa_phone_otp_enabled = False
+    user.mfa_totp_secret = None
+    user.login_email_password_enabled = True
+    user.login_email_password_totp_enabled = False
+    user.login_phone_otp_enabled = False
+    user.primary_login_method = LoginMethod.EMAIL_PASSWORD.value
 
+
+def register_user(db: Session, user_in: SignUpComplete, totp_secret: str | None = None) -> User:
+    _ = totp_secret
     phone_number = user_in.phone_number.strip() if user_in.phone_number else None
-    if user_in.mfa_phone_otp_enabled and not phone_number:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Phone number is required when Phone OTP is enabled",
-        )
 
     supabase = get_supabase_anon()
     try:
@@ -266,10 +173,7 @@ def register_user(db: Session, user_in: SignUpComplete, totp_secret: str | None 
     )
 
     profile.phone_number = phone_number
-    _apply_login_method_flags(profile, user_in)
-    if user_in.mfa_totp_enabled and totp_secret:
-        profile.mfa_totp_secret = totp_secret
-    _validate_primary_method(profile)
+    _apply_email_password_only(profile)
 
     db.commit()
     db.refresh(profile)
@@ -284,41 +188,13 @@ def login_user(
     totp_code: str | None = None,
     phone_otp: str | None = None,
 ) -> tuple[str, str | None, User]:
+    _ = (method, totp_code, phone_otp)
     user = db.query(User).filter(User.email == email).first()
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password",
         )
-
-    enabled_methods = {
-        m.method.value for m in get_login_methods_for_user(user) if m.enabled
-    }
-    if method.value not in enabled_methods:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="This login method is not enabled for your account. Please use another available method.",
-        )
-
-    if method == LoginMethod.PASSKEY:
-        raise HTTPException(
-            status_code=status.HTTP_501_NOT_IMPLEMENTED,
-            detail="Passkey login is coming soon",
-        )
-
-    if method == LoginMethod.PHONE_OTP:
-        if not phone_otp or not user.phone_number:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Phone OTP code is required",
-            )
-        if not verify_phone_otp(db, str(user.id), user.phone_number, phone_otp):
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid or expired phone OTP",
-            )
-        token = create_supabase_access_token(str(user.id), user.email)
-        return token, None, user
 
     if not password:
         raise HTTPException(
@@ -344,22 +220,46 @@ def login_user(
             detail="Incorrect email or password",
         )
 
-    if method == LoginMethod.EMAIL_PASSWORD_TOTP:
-        if not user.mfa_totp_secret or not totp_code:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Authenticator code is required",
-            )
-        if not verify_totp(user.mfa_totp_secret, totp_code):
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid authenticator code",
-            )
-
     profile = ensure_user_profile(db, auth_response.user)
+    _apply_email_password_only(profile)
+    from app.services.learning_activity_service import record_student_login
+
+    record_student_login(db, profile.id)
+    db.commit()
     return (
         auth_response.session.access_token,
         auth_response.session.refresh_token,
+        profile,
+    )
+
+
+def complete_oauth_login(
+    db: Session, access_token: str, refresh_token: str
+) -> tuple[str, str, User]:
+    """Exchange Supabase OAuth tokens (Google, etc.) for an app session."""
+    supabase = get_supabase_anon()
+    try:
+        session_response = supabase.auth.set_session(access_token, refresh_token)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=_auth_error_message(exc),
+        ) from exc
+
+    if not session_response.session or not session_response.user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="OAuth sign-in failed. Please try again.",
+        )
+
+    profile = ensure_user_profile(db, session_response.user)
+    from app.services.learning_activity_service import record_student_login
+
+    record_student_login(db, profile.id)
+    db.commit()
+    return (
+        session_response.session.access_token,
+        session_response.session.refresh_token,
         profile,
     )
 
@@ -385,25 +285,6 @@ def refresh_access_token(db: Session, refresh_token: str) -> tuple[str, str, Use
     return result.session.access_token, result.session.refresh_token, profile
 
 
-def send_login_phone_otp(db: Session, email: str) -> str:
-    user = db.query(User).filter(User.email == email).first()
-    if not user or not user.phone_number:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="No phone number on file for this account",
-        )
-    if not user.login_phone_otp_enabled:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Phone OTP login is not enabled for this account",
-        )
-
-    code = generate_phone_otp()
-    store_phone_otp(db, str(user.id), user.phone_number, code)
-    send_phone_otp_via_twilio(user.phone_number, code)
-    return "OTP sent to your phone number"
-
-
 def update_user_settings(
     db: Session,
     user: User,
@@ -411,54 +292,58 @@ def update_user_settings(
     totp_secret: str | None = None,
     totp_code: str | None = None,
 ) -> User:
+    _ = (totp_secret, totp_code)
     if settings_in.full_name is not None:
         user.full_name = settings_in.full_name
     if settings_in.phone_number is not None:
         user.phone_number = settings_in.phone_number
 
-    if settings_in.mfa_totp_enabled is not None:
-        if settings_in.mfa_totp_enabled and totp_secret and totp_code:
-            if not verify_totp(totp_secret, totp_code):
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Invalid authenticator code",
-                )
-            user.mfa_totp_secret = totp_secret
-        elif not settings_in.mfa_totp_enabled:
-            user.mfa_totp_secret = None
-        user.mfa_totp_enabled = settings_in.mfa_totp_enabled
-        user.login_email_password_totp_enabled = settings_in.mfa_totp_enabled
-
-    if settings_in.mfa_phone_otp_enabled is not None:
-        if settings_in.mfa_phone_otp_enabled:
-            effective_phone = (
-                settings_in.phone_number.strip()
-                if settings_in.phone_number and settings_in.phone_number.strip()
-                else (user.phone_number or "").strip()
-            )
-            if not effective_phone:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Phone number is required when Phone OTP is enabled",
-                )
-        user.mfa_phone_otp_enabled = settings_in.mfa_phone_otp_enabled
-        user.login_phone_otp_enabled = settings_in.mfa_phone_otp_enabled
-
-    if settings_in.login_email_password_enabled is not None:
-        user.login_email_password_enabled = settings_in.login_email_password_enabled
-    if settings_in.login_email_password_totp_enabled is not None:
-        user.login_email_password_totp_enabled = (
-            settings_in.login_email_password_totp_enabled
-        )
-    if settings_in.login_phone_otp_enabled is not None:
-        user.login_phone_otp_enabled = settings_in.login_phone_otp_enabled
-    if settings_in.primary_login_method is not None:
-        user.primary_login_method = settings_in.primary_login_method.value
-
-    _validate_primary_method(user)
+    _apply_email_password_only(user)
     db.commit()
     db.refresh(user)
     return user
+
+
+@lru_cache
+def _supabase_jwks_client() -> PyJWKClient:
+    jwks_url = f"{settings.SUPABASE_URL.rstrip('/')}/auth/v1/.well-known/jwks.json"
+    return PyJWKClient(jwks_url)
+
+
+def _decode_supabase_access_token(token: str) -> dict | None:
+    """Verify Supabase access JWT locally (ES256 via JWKS, legacy HS256)."""
+    try:
+        header = jwt.get_unverified_header(token)
+        alg = header.get("alg")
+        if alg in ("ES256", "RS256") and header.get("kid"):
+            signing_key = _supabase_jwks_client().get_signing_key_from_jwt(token)
+            return jwt.decode(
+                token,
+                signing_key.key,
+                algorithms=[alg],
+                audience="authenticated",
+            )
+    except jwt.PyJWTError:
+        pass
+
+    if settings.SUPABASE_JWT_SECRET:
+        try:
+            return jwt.decode(
+                token,
+                settings.SUPABASE_JWT_SECRET,
+                algorithms=["HS256"],
+                audience="authenticated",
+            )
+        except jwt.PyJWTError:
+            pass
+    return None
+
+
+def _user_from_token_payload(db: Session, payload: dict) -> User | None:
+    user_id = payload.get("sub")
+    if not user_id:
+        return None
+    return db.query(User).filter(User.id == UUID(str(user_id))).first()
 
 
 def get_user_from_token(db: Session, token: str) -> User:
@@ -470,21 +355,11 @@ def get_user_from_token(db: Session, token: str) -> User:
     except Exception:
         pass
 
-    if settings.SUPABASE_JWT_SECRET:
-        try:
-            payload = jwt.decode(
-                token,
-                settings.SUPABASE_JWT_SECRET,
-                algorithms=["HS256"],
-                audience="authenticated",
-            )
-            user_id = payload.get("sub")
-            if user_id:
-                user = db.query(User).filter(User.id == UUID(str(user_id))).first()
-                if user:
-                    return user
-        except jwt.PyJWTError:
-            pass
+    payload = _decode_supabase_access_token(token)
+    if payload:
+        user = _user_from_token_payload(db, payload)
+        if user:
+            return user
 
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,

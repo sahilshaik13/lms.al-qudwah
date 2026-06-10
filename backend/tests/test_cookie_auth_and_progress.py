@@ -12,10 +12,7 @@ import re
 import pytest
 import requests
 
-BASE_URL = os.environ.get(
-    "REACT_APP_BACKEND_URL",
-    "https://770a1a9f-bfc0-48d6-bff2-f0afe500d7df.preview.emergentagent.com",
-).rstrip("/")
+BASE_URL = os.environ.get("TEST_API_BASE_URL", "http://localhost:8000").rstrip("/")
 API = f"{BASE_URL}/api/v1"
 
 COURSE_ID = "8f301964-1493-4c24-9441-295018d291fa"
@@ -52,8 +49,8 @@ class TestCookieAuth:
         refresh_line = next((h for h in raw_headers if h.lower().startswith("refresh_token=")), "")
         assert "httponly" in access_line.lower(), f"access_token missing HttpOnly: {access_line}"
         assert "httponly" in refresh_line.lower(), f"refresh_token missing HttpOnly: {refresh_line}"
-        # refresh_token must be scoped to /api/v1/auth
-        assert "path=/api/v1/auth" in refresh_line.lower(), f"refresh_token path wrong: {refresh_line}"
+        # refresh_token scoped to / so proxy + all API routes receive it
+        assert re.search(r"path=/(?:;|$)", refresh_line.lower()), f"refresh_token path wrong: {refresh_line}"
         # access_token scoped to /
         assert re.search(r"path=/(?:;|$)", access_line.lower()), f"access_token path wrong: {access_line}"
         # Session also has the cookies populated
@@ -126,7 +123,7 @@ class TestAuthLogout:
         assert "max-age=0" in access_clear.lower(), f"access_token Max-Age=0 missing: {access_clear}"
         assert "path=/" in access_clear.lower() and "path=/api/v1/auth" not in access_clear.lower(), f"access path: {access_clear}"
         assert "max-age=0" in refresh_clear.lower(), f"refresh_token Max-Age=0 missing: {refresh_clear}"
-        assert "path=/api/v1/auth" in refresh_clear.lower(), f"refresh_token Path=/api/v1/auth missing: {refresh_clear}"
+        assert re.search(r"path=/(?:;|$)", refresh_clear.lower()), f"refresh_token Path=/ missing: {refresh_clear}"
 
 
 # ---------- Preview-embed ----------

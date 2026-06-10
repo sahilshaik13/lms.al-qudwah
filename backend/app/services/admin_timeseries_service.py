@@ -22,10 +22,9 @@ from app.schemas.timeseries_analytics import (
     VideoAnalyticsListResponse,
     VideoAnalyticsSummary,
 )
-from app.services.analytics_storage_service import (
-    load_lesson_watch_snapshot,
-    parse_daily_timeseries,
-    parse_watch_metrics,
+from app.services.watch_analytics_service import (
+    get_daily_watch_metrics_db,
+    get_lesson_watch_metrics_db,
 )
 
 PERIOD_COUNTS = {
@@ -134,7 +133,7 @@ def _bucket_rows_by_period(
 
 
 def _merge_watch_daily(
-    course_id: UUID,
+    db: Session,
     lesson_ids: list[UUID],
     period: AnalyticsPeriod,
     period_keys: list[str],
@@ -142,13 +141,11 @@ def _merge_watch_daily(
     merged: dict[str, dict[str, int]] = {
         k: {"watch_seconds": 0, "unique_viewers": 0} for k in period_keys
     }
-    for lesson_id in lesson_ids:
-        snapshot = load_lesson_watch_snapshot(course_id, lesson_id)
-        daily_series = parse_daily_timeseries(snapshot, period, period_keys)
-        for key, metrics in daily_series.items():
-            if key in merged:
-                merged[key]["watch_seconds"] += metrics.get("watch_seconds", 0)
-                merged[key]["unique_viewers"] += metrics.get("unique_viewers", 0)
+    daily_series = get_daily_watch_metrics_db(db, lesson_ids, period, period_keys)
+    for key, metrics in daily_series.items():
+        if key in merged:
+            merged[key]["watch_seconds"] += metrics.get("watch_seconds", 0)
+            merged[key]["unique_viewers"] += metrics.get("unique_viewers", 0)
     return merged
 
 
@@ -255,11 +252,11 @@ def _build_timeseries(
         k: {"watch_seconds": 0, "unique_viewers": 0} for k in period_keys
     }
     if lesson_ids and course_id_for_watch:
-        watch_buckets = _merge_watch_daily(course_id_for_watch, lesson_ids, period, period_keys)
+        watch_buckets = _merge_watch_daily(db, lesson_ids, period, period_keys)
     else:
         for cid in course_ids:
             lids = _course_lesson_ids(db, cid)
-            merged = _merge_watch_daily(cid, lids, period, period_keys)
+            merged = _merge_watch_daily(db, lids, period, period_keys)
             for key in period_keys:
                 watch_buckets[key]["watch_seconds"] += merged[key]["watch_seconds"]
                 watch_buckets[key]["unique_viewers"] += merged[key]["unique_viewers"]
@@ -358,8 +355,24 @@ def list_video_analytics(db: Session, instructor_id: UUID) -> VideoAnalyticsList
         for lesson in lessons:
             if not lesson.video_asset_id:
                 continue
-            snapshot = load_lesson_watch_snapshot(course.id, lesson.id)
-            metrics = parse_watch_metrics(snapshot)
+            metrics = get_lesson_watch_metrics_db(db, lesson.id)
+            unique_viewers = metrics["unique_viewers"]
+            total_watch_seconds = metrics["total_watch_seconds"]
+            if lesson.video_asset_id:
+                from app.core.config import settings
+                from app.services.bunny_stream_service import get_video_statistics
+
+                if settings.bunny_stream_enabled:
+                    try:
+                        bunny_stats = get_video_statistics(lesson.video_asset_id)
+                        if bunny_stats.views:
+                            unique_viewers = max(unique_viewers, bunny_stats.views)
+                        if bunny_stats.total_watch_time:
+                            total_watch_seconds = max(
+                                total_watch_seconds, bunny_stats.total_watch_time
+                            )
+                    except Exception:
+                        pass
             completed = (
                 db.query(func.count(Progress.id))
                 .filter(Progress.lesson_id == lesson.id, Progress.is_completed.is_(True))
@@ -384,8 +397,8 @@ def list_video_analytics(db: Session, instructor_id: UUID) -> VideoAnalyticsList
                     course_title=course.title,
                     lesson_id=str(lesson.id),
                     lesson_title=lesson.title,
-                    unique_viewers=metrics["unique_viewers"],
-                    total_watch_seconds=metrics["total_watch_seconds"],
+                    unique_viewers=unique_viewers,
+                    total_watch_seconds=total_watch_seconds,
                     completed_count=completed,
                     likes=likes,
                     comments_count=comments,

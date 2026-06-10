@@ -1,3 +1,5 @@
+import { withSentryConfig } from '@sentry/nextjs'
+
 /** @type {import('next').NextConfig} */
 const backendUrl = process.env.BACKEND_URL || 'http://127.0.0.1:8000'
 
@@ -8,7 +10,6 @@ const nextConfig = {
   images: {
     unoptimized: true,
   },
-  // Ensure Next.js knows this is the project root
   distDir: '.next',
   async rewrites() {
     return [
@@ -24,4 +25,7 @@ const nextConfig = {
   },
 }
 
-export default nextConfig
+export default withSentryConfig(nextConfig, {
+  silent: true,
+  disableLogger: true,
+})

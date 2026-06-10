@@ -54,6 +54,8 @@ class Enrollment(Base):
 
     last_watched_at = Column(DateTime(timezone=True), nullable=True)
 
+    coupon_id = Column(UUID(as_uuid=True), ForeignKey("coupons.id", ondelete="SET NULL"), nullable=True)
+
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
     updated_at = Column(
@@ -71,6 +73,8 @@ class Enrollment(Base):
     student = relationship("User", back_populates="enrollments")
 
     course = relationship("Course", back_populates="enrollments")
+
+    last_lesson = relationship("Lesson", foreign_keys=[last_lesson_id])
 
     progress_entries = relationship(
 

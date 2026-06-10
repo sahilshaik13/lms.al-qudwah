@@ -10,39 +10,41 @@ from app.schemas.auth import (
     ForgotPasswordRequest,
     LoginMethodsResponse,
     LoginRequest,
+    OAuthCallbackRequest,
     MessageResponse,
-    PhoneOtpRequest,
+    RealtimeTokenResponse,
     ResetPasswordRequest,
     SignUpComplete,
     Token,
-    TotpSetupResponse,
     UserResponse,
     UserSettingsUpdate,
 )
 from app.services.auth_service import (
     complete_password_reset,
+    create_supabase_access_token,
     get_login_methods as get_login_methods_svc,
+    complete_oauth_login,
     login_user,
     refresh_access_token,
     register_user,
     request_password_reset,
-    send_login_phone_otp,
     update_user_settings,
-)
-from app.services.mfa_service import (
-    generate_qr_data_url,
-    generate_totp_secret,
-    get_totp_provisioning_uri,
 )
 
 router = APIRouter()
 
 REFRESH_TOKEN_COOKIE = "refresh_token"
-REFRESH_TOKEN_PATH = "/api/v1/auth"
+USER_ROLE_COOKIE = "user_role"
+# Root path so the refresh cookie is sent on all /api/v1/* requests (incl. Next.js proxy).
+REFRESH_TOKEN_PATH = "/"
 
 
 def _set_auth_cookies(
-    response: Response, access_token: str, refresh_token: str | None
+    response: Response,
+    access_token: str,
+    refresh_token: str | None,
+    *,
+    user_role: str | None = None,
 ) -> None:
     response.set_cookie(
         key=ACCESS_TOKEN_COOKIE,
@@ -64,6 +66,17 @@ def _set_auth_cookies(
             domain=settings.COOKIE_DOMAIN,
             max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 3600,
             path=REFRESH_TOKEN_PATH,
+        )
+    if user_role:
+        response.set_cookie(
+            key=USER_ROLE_COOKIE,
+            value=user_role,
+            httponly=True,
+            secure=settings.COOKIE_SECURE,
+            samesite=settings.COOKIE_SAMESITE,
+            domain=settings.COOKIE_DOMAIN,
+            max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 3600,
+            path="/",
         )
 
 
@@ -88,13 +101,23 @@ def _clear_auth_cookies(response: Response) -> None:
         domain=settings.COOKIE_DOMAIN,
         path=REFRESH_TOKEN_PATH,
     )
+    response.set_cookie(
+        key=USER_ROLE_COOKIE,
+        value="",
+        max_age=0,
+        httponly=True,
+        secure=settings.COOKIE_SECURE,
+        samesite=settings.COOKIE_SAMESITE,
+        domain=settings.COOKIE_DOMAIN,
+        path="/",
+    )
 
 
 @router.post("/register", response_model=MessageResponse)
 def register(payload: SignUpComplete, db: Session = Depends(get_db)):
     register_user(db=db, user_in=payload, totp_secret=payload.totp_secret)
     return MessageResponse(
-        message="Account created successfully. Please sign in with your chosen login method."
+        message="Account created successfully. Please sign in with your email and password."
     )
 
 
@@ -113,7 +136,9 @@ def login_json(payload: LoginRequest, response: Response, db: Session = Depends(
         totp_code=payload.totp_code,
         phone_otp=payload.phone_otp,
     )
-    _set_auth_cookies(response, access_token, refresh_token)
+    _set_auth_cookies(
+        response, access_token, refresh_token, user_role=str(user.role)
+    )
     return Token(
         access_token=access_token,
         token_type="bearer",
@@ -133,7 +158,29 @@ def login_form(
         method=LoginMethod.EMAIL_PASSWORD,
         password=form_data.password,
     )
-    _set_auth_cookies(response, access_token, refresh_token)
+    _set_auth_cookies(
+        response, access_token, refresh_token, user_role=str(user.role)
+    )
+    return Token(
+        access_token=access_token,
+        token_type="bearer",
+        user=UserResponse.model_validate(user),
+    )
+
+
+@router.post("/oauth/callback", response_model=Token)
+def oauth_callback(
+    payload: OAuthCallbackRequest,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    """Set httpOnly cookies after Supabase OAuth (e.g. Google) completes in the browser."""
+    access_token, refresh_token, user = complete_oauth_login(
+        db, payload.access_token, payload.refresh_token
+    )
+    _set_auth_cookies(
+        response, access_token, refresh_token, user_role=str(user.role)
+    )
     return Token(
         access_token=access_token,
         token_type="bearer",
@@ -153,7 +200,9 @@ def refresh_session(request: Request, response: Response, db: Session = Depends(
             detail="No refresh token. Please sign in again.",
         )
     access_token, new_refresh, user = refresh_access_token(db, refresh_token)
-    _set_auth_cookies(response, access_token, new_refresh)
+    _set_auth_cookies(
+        response, access_token, new_refresh, user_role=str(user.role)
+    )
     return Token(
         access_token=access_token,
         token_type="bearer",
@@ -165,11 +214,6 @@ def refresh_session(request: Request, response: Response, db: Session = Depends(
 def logout(response: Response):
     _clear_auth_cookies(response)
     return MessageResponse(message="Signed out")
-
-
-@router.post("/send-phone-otp", response_model=MessageResponse)
-def send_phone_otp(payload: PhoneOtpRequest, db: Session = Depends(get_db)):
-    return MessageResponse(message=send_login_phone_otp(db, payload.email))
 
 
 @router.post("/forgot-password", response_model=MessageResponse)
@@ -189,31 +233,34 @@ def reset_password(payload: ResetPasswordRequest):
     )
 
 
-@router.get("/totp/setup", response_model=TotpSetupResponse)
-def totp_setup(email: str = Query(...)):
-    secret = generate_totp_secret()
-    otpauth_url = get_totp_provisioning_uri(secret, email)
-    return TotpSetupResponse(
-        secret=secret,
-        otpauth_url=otpauth_url,
-        qr_code_data_url=generate_qr_data_url(otpauth_url),
-    )
-
-
 @router.get("/me", response_model=UserResponse)
-def get_me(current_user: User = Depends(get_current_active_user)):
+def get_me(
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.role == "student":
+        from app.services.learning_activity_service import touch_student_session_today
+
+        touch_student_session_today(db, current_user.id)
+        db.commit()
     return UserResponse.model_validate(current_user)
+
+
+@router.get("/realtime-token", response_model=RealtimeTokenResponse)
+def get_realtime_token(current_user: User = Depends(get_current_active_user)):
+    """Mint a Supabase-compatible JWT so the browser can subscribe to Realtime (cookie auth)."""
+    token = create_supabase_access_token(str(current_user.id), current_user.email)
+    return RealtimeTokenResponse(
+        access_token=token,
+        expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+    )
 
 
 @router.patch("/settings", response_model=UserResponse)
 def update_settings(
     payload: UserSettingsUpdate,
-    totp_secret: str | None = Query(default=None),
-    totp_code: str | None = Query(default=None),
     current_user: User = Depends(get_current_active_user),
     db: Session = Depends(get_db),
 ):
-    updated = update_user_settings(
-        db, current_user, payload, totp_secret=totp_secret, totp_code=totp_code
-    )
+    updated = update_user_settings(db, current_user, payload)
     return UserResponse.model_validate(updated)

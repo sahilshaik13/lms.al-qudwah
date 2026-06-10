@@ -39,6 +39,9 @@ class LessonAnalyticsResponse(BaseModel):
     lesson_title: str
     unique_viewers: int
     total_watch_seconds: int
+    bunny_views: Optional[int] = None
+    bunny_total_watch_seconds: Optional[int] = None
+    bunny_average_watch_seconds: Optional[int] = None
     completed_count: int
     likes: int
     dislikes: int

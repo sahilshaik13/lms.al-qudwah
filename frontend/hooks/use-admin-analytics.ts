@@ -9,7 +9,8 @@ import {
   ANALYTICS_WATCH_POLL_MS,
 } from '@/lib/admin-analytics-cache';
 import { useAuthReady } from '@/hooks/use-auth-ready';
-import { getStoredToken } from '@/lib/auth-session';
+import { useAnalyticsStream } from '@/hooks/use-analytics-stream';
+import { useSupabaseRealtimeToken } from '@/hooks/use-supabase-realtime-token';
 import { formatApiError } from '@/lib/format-api-error';
 
 const emptyAnalytics: AdminAnalytics = {
@@ -20,6 +21,11 @@ const emptyAnalytics: AdminAnalytics = {
 
 export function useAdminAnalytics(instructorId: string | undefined) {
   const authReady = useAuthReady();
+  const realtimeToken = useSupabaseRealtimeToken();
+  const { analytics: streamAnalytics, connected: streamConnected } = useAnalyticsStream(
+    instructorId,
+    authReady
+  );
   const [analytics, setAnalytics] = useState<AdminAnalytics>(emptyAnalytics);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -28,7 +34,12 @@ export function useAdminAnalytics(instructorId: string | undefined) {
 
   const refresh = useCallback(
     async (options?: { silent?: boolean }) => {
-      if (!instructorId || !getStoredToken()) return;
+      if (!instructorId || !authReady) {
+        if (!(options?.silent ?? false)) {
+          setLoading(false);
+        }
+        return;
+      }
 
       const silent = options?.silent ?? false;
       if (silent) {
@@ -52,7 +63,7 @@ export function useAdminAnalytics(instructorId: string | undefined) {
         setSyncing(false);
       }
     },
-    [instructorId]
+    [authReady, instructorId]
   );
 
   useEffect(() => {
@@ -79,22 +90,39 @@ export function useAdminAnalytics(instructorId: string | undefined) {
 
     void refresh({ silent: Boolean(cached) });
 
-    const token = getStoredToken();
-    if (!token) return;
+    if (!realtimeToken) return;
 
-    const channel = subscribeToAdminAnalytics(instructorId, token, () => {
+    const channel = subscribeToAdminAnalytics(instructorId, realtimeToken, () => {
       void refresh({ silent: true });
     });
 
-    const poll = window.setInterval(() => {
-      void refresh({ silent: true });
-    }, ANALYTICS_WATCH_POLL_MS);
+    const poll = streamConnected
+      ? undefined
+      : window.setInterval(() => {
+          void refresh({ silent: true });
+        }, ANALYTICS_WATCH_POLL_MS);
 
     return () => {
       channel?.unsubscribe();
-      window.clearInterval(poll);
+      if (poll) window.clearInterval(poll);
     };
-  }, [authReady, instructorId, refresh]);
+  }, [authReady, instructorId, realtimeToken, refresh, streamConnected]);
 
-  return { analytics, loading, syncing, fromCache, error, refresh };
+  useEffect(() => {
+    if (streamConnected && streamAnalytics) {
+      setAnalytics(streamAnalytics);
+      setFromCache(false);
+      setLoading(false);
+    }
+  }, [streamConnected, streamAnalytics]);
+
+  return {
+    analytics,
+    loading,
+    syncing,
+    fromCache,
+    error,
+    refresh,
+    streamConnected,
+  };
 }

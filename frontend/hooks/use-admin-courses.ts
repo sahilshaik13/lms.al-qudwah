@@ -8,11 +8,13 @@ import {
   subscribeToAdminCourses,
 } from '@/lib/courses-supabase';
 import { useAuthReady } from '@/hooks/use-auth-ready';
-import { getStoredToken } from '@/lib/auth-session';
+import { useSupabaseRealtimeToken } from '@/hooks/use-supabase-realtime-token';
 import { formatApiError } from '@/lib/format-api-error';
+import { ApiError, redirectToLogin } from '@/lib/auth-session';
 
 export function useAdminCourses(instructorId: string | undefined) {
   const authReady = useAuthReady();
+  const realtimeToken = useSupabaseRealtimeToken();
   const [courses, setCourses] = useState<Course[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -21,12 +23,8 @@ export function useAdminCourses(instructorId: string | undefined) {
 
   const refresh = useCallback(
     async (options?: { silent?: boolean }) => {
-      if (!instructorId) return;
-
-      const token = getStoredToken();
-      if (!token) {
+      if (!instructorId || !authReady) {
         if (!(options?.silent ?? false)) {
-          setError('Not authenticated');
           setLoading(false);
         }
         return;
@@ -40,11 +38,15 @@ export function useAdminCourses(instructorId: string | undefined) {
       }
 
       try {
-        const data = await loadAdminCourses(instructorId, token);
+        const data = await loadAdminCourses(instructorId, realtimeToken ?? '');
         setCourses(data);
         setFromCache(false);
         setError(null);
       } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          redirectToLogin();
+          return;
+        }
         setError(formatApiError(err, 'Failed to load courses'));
         if (process.env.NODE_ENV === 'development') {
           console.error('[admin-courses] fetch failed', err);
@@ -54,7 +56,7 @@ export function useAdminCourses(instructorId: string | undefined) {
         setSyncing(false);
       }
     },
-    [instructorId]
+    [authReady, instructorId, realtimeToken]
   );
 
   useEffect(() => {
@@ -81,17 +83,16 @@ export function useAdminCourses(instructorId: string | undefined) {
 
     void refresh({ silent: Boolean(cached) });
 
-    const token = getStoredToken();
-    if (!token) return;
+    if (!realtimeToken) return;
 
-    const channel = subscribeToAdminCourses(instructorId, token, () => {
+    const channel = subscribeToAdminCourses(instructorId, realtimeToken, () => {
       void refresh({ silent: true });
     });
 
     return () => {
       channel?.unsubscribe();
     };
-  }, [authReady, instructorId, refresh]);
+  }, [authReady, instructorId, realtimeToken, refresh]);
 
   return { courses, loading, syncing, fromCache, error, refresh };
 }

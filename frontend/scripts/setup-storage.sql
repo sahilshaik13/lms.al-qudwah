@@ -38,3 +38,50 @@ ON CONFLICT (id) DO UPDATE SET
   allowed_mime_types = EXCLUDED.allowed_mime_types;
 
 -- No public policies — only service role reads/writes analytics objects
+
+-- Lesson resources: PDFs, slides, zip files (admin upload, public URLs for download links)
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES (
+  'lesson-resources',
+  'lesson-resources',
+  true,
+  52428800,
+  ARRAY[
+    'application/pdf',
+    'application/zip',
+    'application/x-zip-compressed',
+    'text/plain',
+    'text/markdown',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    'application/vnd.ms-powerpoint',
+    'application/octet-stream'
+  ]
+)
+ON CONFLICT (id) DO UPDATE SET
+  public = EXCLUDED.public,
+  file_size_limit = EXCLUDED.file_size_limit,
+  allowed_mime_types = EXCLUDED.allowed_mime_types;
+
+DROP POLICY IF EXISTS "Public read lesson resources" ON storage.objects;
+CREATE POLICY "Public read lesson resources"
+ON storage.objects FOR SELECT
+USING (bucket_id = 'lesson-resources');
+
+-- Certificates bucket (private — served via signed/public URLs from backend)
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES (
+  'certificates',
+  'certificates',
+  true,
+  10485760,
+  ARRAY['application/pdf', 'image/png']
+)
+ON CONFLICT (id) DO UPDATE SET
+  public = EXCLUDED.public,
+  file_size_limit = EXCLUDED.file_size_limit,
+  allowed_mime_types = EXCLUDED.allowed_mime_types;
+
+DROP POLICY IF EXISTS "Public read certificates" ON storage.objects;
+CREATE POLICY "Public read certificates"
+ON storage.objects FOR SELECT
+USING (bucket_id = 'certificates');

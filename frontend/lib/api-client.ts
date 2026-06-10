@@ -1,7 +1,9 @@
 // FastAPI backend client
 import {
   ApiError,
+  COOKIE_SESSION_SENTINEL,
   clearStoredSession,
+  setStoredToken,
 } from "./auth-session";
 import { notifyGlobalError, shouldNotifyGlobally } from "./global-errors";
 import { getApiBaseUrl } from "./backend-health";
@@ -47,11 +49,6 @@ export interface SignUpPayload {
   email: string;
   phone_number?: string;
   password: string;
-  mfa_totp_enabled: boolean;
-  mfa_phone_otp_enabled: boolean;
-  totp_code?: string;
-  totp_secret?: string;
-  primary_login_method: LoginMethod;
 }
 
 export interface LoginPayload {
@@ -122,6 +119,7 @@ async function refreshAuthSession(): Promise<boolean> {
         }
         const data = (await res.json()) as { access_token?: string };
         void data;
+        setStoredToken(COOKIE_SESSION_SENTINEL);
         return true;
       } catch {
         return false;
@@ -158,8 +156,10 @@ async function requestWithRefresh<T>(
 ): Promise<T> {
   // Cookie-only auth: the httpOnly access_token cookie is sent via credentials:'include'.
   // No bearer token is read from JS (the token is not accessible to JavaScript).
+  const isFormData =
+    typeof FormData !== "undefined" && fetchOptions.body instanceof FormData;
   const headers: Record<string, string> = {
-    "Content-Type": "application/json",
+    ...(isFormData ? {} : { "Content-Type": "application/json" }),
     ...((fetchOptions.headers as Record<string, string>) || {}),
   };
 
@@ -225,10 +225,14 @@ async function requestWithRefresh<T>(
       false,
       typeof errorData.code === "string" ? errorData.code : undefined
     );
+    const quietEndpoint =
+      endpoint.includes("/notifications") || endpoint.includes("/auth/realtime-token");
     if (
       process.env.NODE_ENV === "development" &&
       !suppressGlobalError &&
-      response.status !== 401
+      !quietEndpoint &&
+      response.status !== 401 &&
+      response.status !== 404
     ) {
       console.error(`[API] ${method} ${url} — ${response.status}`, apiError.message);
     }
@@ -250,12 +254,6 @@ async function requestWithRefresh<T>(
   return JSON.parse(text) as T;
 }
 
-export async function getLoginMethods(email: string): Promise<LoginMethodsResponse> {
-  return apiFetch<LoginMethodsResponse>(
-    `/auth/login-methods?email=${encodeURIComponent(email)}`
-  );
-}
-
 export async function loginWithMethod(payload: LoginPayload): Promise<TokenResponse> {
   return apiFetch<TokenResponse>("/auth/login", {
     method: "POST",
@@ -263,17 +261,15 @@ export async function loginWithMethod(payload: LoginPayload): Promise<TokenRespo
   });
 }
 
-export async function sendPhoneOtp(email: string): Promise<{ message: string }> {
-  return apiFetch<{ message: string }>("/auth/send-phone-otp", {
+export async function completeOAuthLogin(tokens: {
+  access_token: string;
+  refresh_token: string;
+}): Promise<TokenResponse> {
+  return apiFetch<TokenResponse>("/auth/oauth/callback", {
     method: "POST",
-    body: JSON.stringify({ email }),
+    body: JSON.stringify(tokens),
+    skipAuthRedirect: true,
   });
-}
-
-export async function setupTotp(email: string): Promise<TotpSetupResponse> {
-  return apiFetch<TotpSetupResponse>(
-    `/auth/totp/setup?email=${encodeURIComponent(email)}`
-  );
 }
 
 export async function registerComplete(payload: SignUpPayload): Promise<{ message: string }> {
@@ -308,16 +304,8 @@ export async function getCurrentUser(): Promise<UserResponse> {
   return apiFetch<UserResponse>("/auth/me", { skipAuthRedirect: true });
 }
 
-export async function updateUserSettings(
-  payload: UserSettingsPayload,
-  totpSecret?: string,
-  totpCode?: string
-): Promise<UserResponse> {
-  const params = new URLSearchParams();
-  if (totpSecret) params.set("totp_secret", totpSecret);
-  if (totpCode) params.set("totp_code", totpCode);
-  const query = params.toString();
-  return apiFetch<UserResponse>(`/auth/settings${query ? `?${query}` : ""}`, {
+export async function updateUserSettings(payload: UserSettingsPayload): Promise<UserResponse> {
+  return apiFetch<UserResponse>("/auth/settings", {
     method: "PATCH",
     body: JSON.stringify(payload),
   });
@@ -336,10 +324,6 @@ export async function register(
   return registerComplete({
     full_name: fullName,
     email,
-    phone_number: "",
     password,
-    mfa_totp_enabled: false,
-    mfa_phone_otp_enabled: false,
-    primary_login_method: "email_password",
   });
 }

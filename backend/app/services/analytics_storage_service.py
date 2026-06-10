@@ -1,4 +1,7 @@
-"""Lesson watch analytics stored as JSON in Supabase Storage bucket `analytics`."""
+"""Legacy lesson watch analytics in Supabase Storage — superseded by watch_analytics_service (P0).
+
+Kept for one-off migration scripts; production code reads/writes PostgreSQL only.
+"""
 
 from __future__ import annotations
 

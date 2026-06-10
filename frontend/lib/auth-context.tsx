@@ -20,11 +20,13 @@ import {
   ApiError,
 } from './api-client';
 import {
+  COOKIE_SESSION_SENTINEL,
   clearStoredSession,
-  readCachedUser,
+  setStoredToken,
   sleep,
   writeCachedUser,
 } from './auth-session';
+import { clearMemoryCache } from './local-cache';
 
 interface AuthContextType {
   user: User | null;
@@ -70,6 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const nextUser = convertUser(userResponse);
       setUser(nextUser);
       writeCachedUser(nextUser);
+      setStoredToken(COOKIE_SESSION_SENTINEL);
       setSessionValidated(true);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
@@ -80,10 +83,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       setSessionValidated(false);
-      const cached = readCachedUser();
-      if (cached) {
-        setUser(cached);
-      }
     }
   }, []);
 
@@ -91,14 +90,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const bootstrap = async () => {
       setSessionValidated(false);
 
-      for (let attempt = 0; attempt < 5; attempt++) {
+      for (let attempt = 0; attempt < 3; attempt++) {
         try {
           // Cookie/refresh-driven: apiFetch transparently refreshes an expired
           // access token via the httpOnly refresh cookie before failing.
-          const userResponse = await getCurrentUser();
+          const userResponse = await Promise.race([
+            getCurrentUser(),
+            sleep(5000).then(() => {
+              throw new ApiError('Auth check timed out', undefined, true);
+            }),
+          ]);
           const nextUser = convertUser(userResponse);
           setUser(nextUser);
           writeCachedUser(nextUser);
+          setStoredToken(COOKIE_SESSION_SENTINEL);
           setSessionValidated(true);
           break;
         } catch (error) {
@@ -107,8 +112,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             setUser(null);
             break;
           }
-          if (attempt < 4) {
-            await sleep(1000);
+          if (attempt < 2) {
+            await sleep(500);
           }
         }
       }
@@ -130,12 +135,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signInWithMethod = async (payload: LoginPayload) => {
-    const response = await loginWithMethod(payload);
-    // The backend set httpOnly auth cookies; we only cache the (non-sensitive) user.
-    const nextUser = convertUser(response.user);
-    setUser(nextUser);
-    writeCachedUser(nextUser);
-    setSessionValidated(true);
+    await loginWithMethod(payload);
+    // Confirm httpOnly cookies work before marking the session valid.
+    await refreshUser();
   };
 
   const signIn = async (email: string, password: string) => {
@@ -145,6 +147,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = async () => {
     await apiLogout();
     clearStoredSession();
+    clearMemoryCache();
     setUser(null);
     setSessionValidated(false);
   };

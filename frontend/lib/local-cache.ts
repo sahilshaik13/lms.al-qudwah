@@ -10,38 +10,41 @@ export interface CacheReadResult<T> {
   stale: boolean;
 }
 
+/** Session-scoped in-memory cache (not persisted — avoids localStorage XSS reads). */
+const memoryStore = new Map<string, CacheEntry<unknown>>();
+
 export function readLocalCache<T>(
   key: string,
   ttlMs: number = DEFAULT_CACHE_TTL_MS
 ): CacheReadResult<T> | null {
-  if (typeof window === 'undefined') return null;
+  const entry = memoryStore.get(key);
+  if (!entry) return null;
 
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return null;
-
-    const parsed = JSON.parse(raw) as CacheEntry<T>;
-    return {
-      data: parsed.data,
-      stale: Date.now() - parsed.cachedAt > ttlMs,
-    };
-  } catch {
-    return null;
-  }
+  return {
+    data: entry.data as T,
+    stale: Date.now() - entry.cachedAt > ttlMs,
+  };
 }
 
 export function writeLocalCache<T>(key: string, data: T): void {
-  if (typeof window === 'undefined') return;
-
-  const payload: CacheEntry<T> = {
+  memoryStore.set(key, {
     data,
     cachedAt: Date.now(),
-  };
-
-  localStorage.setItem(key, JSON.stringify(payload));
+  });
 }
 
 export function removeLocalCache(key: string): void {
-  if (typeof window === 'undefined') return;
-  localStorage.removeItem(key);
+  memoryStore.delete(key);
+}
+
+export function removeLocalCacheByPrefix(prefix: string): void {
+  for (const key of memoryStore.keys()) {
+    if (key.startsWith(prefix)) {
+      memoryStore.delete(key);
+    }
+  }
+}
+
+export function clearMemoryCache(): void {
+  memoryStore.clear();
 }

@@ -1,3 +1,4 @@
+from pydantic import field_validator
 from pydantic_settings import BaseSettings
 from typing import Optional, Tuple
 
@@ -10,7 +11,8 @@ class Settings(BaseSettings):
     SUPABASE_SERVICE_KEY: str
     SUPABASE_JWT_SECRET: Optional[str] = None
 
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7
+    # P0: short-lived access cookie (refresh via httpOnly refresh_token)
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
 
     FRONTEND_URL: str = "http://localhost:3000"
 
@@ -34,11 +36,29 @@ class Settings(BaseSettings):
     BUNNY_STREAM_API_KEY: Optional[str] = None
     BUNNY_STREAM_CDN_HOSTNAME: Optional[str] = None
     BUNNY_STREAM_WEBHOOK_SECRET: Optional[str] = None
+    BUNNY_STREAM_TOKEN_KEY: Optional[str] = None
+    BUNNY_STREAM_TOKEN_EXPIRY_SECONDS: int = 14400
+
+    @field_validator("BUNNY_STREAM_TOKEN_EXPIRY_SECONDS")
+    @classmethod
+    def cap_bunny_token_expiry(cls, value: int) -> int:
+        return min(max(60, value), 14400)
+
+    SENTRY_DSN: Optional[str] = None
+
+    # Stripe (course checkout — optional until keys are set)
+    STRIPE_SECRET_KEY: Optional[str] = None
+    STRIPE_WEBHOOK_SECRET: Optional[str] = None
+
+    # Transactional email (Resend — optional)
+    RESEND_API_KEY: Optional[str] = None
+    EMAIL_FROM: str = "lms@example.com"
 
     # Redis (optional — analytics caching + rate limiting)
     REDIS_URL: Optional[str] = None
     REDIS_CACHE_TTL_SECONDS: int = 300
     REDIS_CACHE_TTL_LESSON_SECONDS: int = 45
+    REDIS_DRAFT_TTL_SECONDS: int = 604800  # 7 days — create-course wizard drafts
 
     # Rate limiting (requires REDIS_URL; fails open when Redis is unavailable)
     RATE_LIMIT_ENABLED: bool = True
@@ -72,6 +92,10 @@ class Settings(BaseSettings):
             and self.BUNNY_STREAM_API_KEY
             and self.BUNNY_STREAM_CDN_HOSTNAME
         )
+
+    @property
+    def stripe_enabled(self) -> bool:
+        return bool((self.STRIPE_SECRET_KEY or "").strip())
 
     class Config:
         env_file = ".env"

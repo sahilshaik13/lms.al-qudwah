@@ -1,5 +1,5 @@
 from sqlalchemy.orm import Session, joinedload
-from sqlalchemy import and_
+from sqlalchemy import and_, func, or_, text
 from typing import List, Optional
 from uuid import UUID
 from app.models.course import Course, Section, Lesson, CourseStatus, slugify_title
@@ -13,8 +13,16 @@ from app.schemas.course import (
     LessonInput,
 )
 from app.models.course import VideoMode
-from app.services.bunny_stream_service import get_asset_details
+from app.services.bunny_stream_service import get_asset_details, sync_video_title
 from fastapi import HTTPException, status
+
+
+def _as_video_mode(value) -> str:
+    if value is None:
+        return VideoMode.SINGLE.value
+    if isinstance(value, VideoMode):
+        return value.value
+    return str(value)
 
 
 def get_courses(db: Session, status: Optional[CourseStatus] = None) -> List[Course]:
@@ -22,6 +30,42 @@ def get_courses(db: Session, status: Optional[CourseStatus] = None) -> List[Cour
     if status:
         query = query.filter(Course.status == status.value)
     return query.order_by(Course.created_at.desc()).all()
+
+
+def search_published_courses(db: Session, query_text: str, limit: int = 50) -> List[Course]:
+    term = (query_text or "").strip()
+    if not term:
+        return get_courses(db, status=CourseStatus.PUBLISHED)
+
+    ts_query = func.plainto_tsquery("english", term)
+    ranked = (
+        db.query(Course)
+        .filter(
+            Course.status == CourseStatus.PUBLISHED.value,
+            text("search_vector @@ plainto_tsquery('english', :q)").bindparams(q=term),
+        )
+        .order_by(func.ts_rank(Course.search_vector, ts_query).desc(), Course.created_at.desc())
+        .limit(limit)
+        .all()
+    )
+    if ranked:
+        return ranked
+
+    pattern = f"%{term}%"
+    return (
+        db.query(Course)
+        .filter(
+            Course.status == CourseStatus.PUBLISHED.value,
+            or_(
+                Course.title.ilike(pattern),
+                Course.description.ilike(pattern),
+                Course.category.ilike(pattern),
+            ),
+        )
+        .order_by(Course.created_at.desc())
+        .limit(limit)
+        .all()
+    )
 
 
 def get_course(db: Session, course_id: UUID) -> Optional[Course]:
@@ -46,12 +90,14 @@ def create_course(db: Session, course: CourseCreate, instructor_id: UUID) -> Cou
     db_course = Course(
         title=course.title,
         description=course.description,
+        category=getattr(course, "category", None),
+        level=getattr(course, "level", None),
         instructor_id=instructor_id,
         price=course.price,
         is_subscription=course.is_subscription,
         thumbnail_url=course.thumbnail_url,
         status=CourseStatus.DRAFT.value,
-        video_mode=getattr(course, "video_mode", VideoMode.SINGLE.value),
+        video_mode=_as_video_mode(getattr(course, "video_mode", VideoMode.SINGLE)),
     )
     db.add(db_course)
     db.flush()
@@ -83,13 +129,25 @@ def _apply_video_asset_to_lesson(
     duration_seconds: int | None = None,
     max_height: int | None = None,
 ) -> None:
+    from datetime import datetime, timezone
+
     lesson.video_provider = "bunny"
+    if lesson.video_asset_id != asset_id:
+        lesson.video_uploaded_at = datetime.now(timezone.utc)
     lesson.video_asset_id = asset_id
     lesson.video_status = status_value or "uploaded"
     lesson.video_duration_seconds = duration_seconds
     lesson.video_max_height = max_height
     if lesson.duration_minutes is None:
         lesson.duration_minutes = 0
+
+
+def _maybe_sync_lesson_video_title(lesson: Lesson) -> None:
+    if lesson.video_asset_id and lesson.title:
+        try:
+            sync_video_title(lesson.video_asset_id, lesson.title)
+        except Exception:
+            pass
 
 
 def _get_or_create_primary_section(
@@ -118,56 +176,37 @@ def _get_or_create_primary_section(
     return section
 
 
-def sync_course_content(
+def _sync_lessons_in_section(
     db: Session,
-    course_id: UUID,
-    instructor_id: UUID,
-    content: CourseContentInput,
-) -> Course:
-    course = _verify_course_owner(get_course(db, course_id), instructor_id)
-
-    if content.video_mode == "single" and len(content.lessons) > 1:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Single video mode allows only one lesson",
-        )
-    if not content.lessons:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="At least one video lesson is required",
-        )
-
-    course.video_mode = content.video_mode
-    section = _get_or_create_primary_section(db, course_id, course.title)
-
-    existing_lessons = (
-        db.query(Lesson).filter(Lesson.section_id == section.id).all()
-    )
+    section: Section,
+    lessons_input: list,
+) -> None:
+    existing_lessons = db.query(Lesson).filter(Lesson.section_id == section.id).all()
     existing_by_id = {lesson.id: lesson for lesson in existing_lessons}
     keep_ids: set[UUID] = set()
 
-    for index, item in enumerate(content.lessons):
+    for index, item in enumerate(lessons_input):
         if not item.video_asset_id:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Lesson {index + 1} is missing a video asset",
+                detail=f"Lesson {index + 1} in module '{section.title}' is missing a video asset",
             )
         order_index = item.order_index if item.order_index else index
-        lesson_title = item.title.strip() if item.title else f"Video {index + 1}"
+        lesson_title = item.title.strip() if item.title else f"Lesson {index + 1}"
 
         if item.id and item.id in existing_by_id:
             lesson = existing_by_id[item.id]
             lesson.title = lesson_title
             lesson.description = item.description
-            if item.video_asset_id:
-                _apply_video_asset_to_lesson(
-                    lesson,
-                    item.video_asset_id,
-                    status_value=item.video_status,
-                    duration_seconds=item.video_duration_seconds,
-                    max_height=item.video_max_height,
-                )
+            _apply_video_asset_to_lesson(
+                lesson,
+                item.video_asset_id,
+                status_value=item.video_status,
+                duration_seconds=item.video_duration_seconds,
+                max_height=item.video_max_height,
+            )
             lesson.order_index = order_index
+            _maybe_sync_lesson_video_title(lesson)
             keep_ids.add(lesson.id)
         else:
             lesson = Lesson(
@@ -185,11 +224,69 @@ def sync_course_content(
             )
             db.add(lesson)
             db.flush()
+            _maybe_sync_lesson_video_title(lesson)
             keep_ids.add(lesson.id)
 
     for lesson in existing_lessons:
         if lesson.id not in keep_ids:
             db.delete(lesson)
+
+
+def sync_course_content(
+    db: Session,
+    course_id: UUID,
+    instructor_id: UUID,
+    content: CourseContentInput,
+) -> Course:
+    course = _verify_course_owner(get_course(db, course_id), instructor_id)
+
+    if content.sections is not None:
+        course.video_mode = _as_video_mode(content.video_mode or VideoMode.MODULE)
+        existing_sections = (
+            db.query(Section).filter(Section.course_id == course_id).all()
+        )
+        existing_by_id = {section.id: section for section in existing_sections}
+        keep_section_ids: set[UUID] = set()
+
+        for sec_index, sec_in in enumerate(content.sections):
+            if not sec_in.lessons:
+                continue
+            if sec_in.id and sec_in.id in existing_by_id:
+                section = existing_by_id[sec_in.id]
+                section.title = sec_in.title.strip() or f"Module {sec_index + 1}"
+                section.order_index = sec_in.order_index if sec_in.order_index else sec_index
+            else:
+                section = Section(
+                    course_id=course_id,
+                    title=sec_in.title.strip() or f"Module {sec_index + 1}",
+                    order_index=sec_in.order_index if sec_in.order_index else sec_index,
+                )
+                db.add(section)
+                db.flush()
+            keep_section_ids.add(section.id)
+            _sync_lessons_in_section(db, section, sec_in.lessons)
+
+        for section in existing_sections:
+            if section.id not in keep_section_ids:
+                db.delete(section)
+
+        db.commit()
+        return get_course(db, course_id)
+
+    if _as_video_mode(content.video_mode) == VideoMode.SINGLE.value and len(content.lessons) > 1:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Single video mode allows only one lesson",
+        )
+    if not content.lessons:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="At least one video lesson is required",
+        )
+
+    course.video_mode = _as_video_mode(content.video_mode)
+    section = _get_or_create_primary_section(db, course_id, course.title)
+    _sync_lessons_in_section(db, section, content.lessons)
 
     db.commit()
     return get_course(db, course_id)
@@ -202,9 +299,54 @@ def create_course_with_content(
     instructor_id: UUID,
 ) -> Course:
     db_course = create_course(db=db, course=course, instructor_id=instructor_id)
-    db_course.video_mode = course.video_mode
+    db_course.video_mode = _as_video_mode(course.video_mode)
     db.commit()
     return sync_course_content(db, db_course.id, instructor_id, content)
+
+
+def reorder_course_content(
+    db: Session,
+    course_id: UUID,
+    instructor_id: UUID,
+    payload,
+) -> Course:
+    from app.schemas.course import CourseContentReorderInput
+
+    data = (
+        payload
+        if isinstance(payload, CourseContentReorderInput)
+        else CourseContentReorderInput.model_validate(payload)
+    )
+    course = _verify_course_owner(get_course(db, course_id), instructor_id)
+
+    section_ids = {s.id for s in course.sections}
+    for item in data.sections:
+        if item.id not in section_ids:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Section {item.id} not in course",
+            )
+        section = db.query(Section).filter(Section.id == item.id).first()
+        if section:
+            section.order_index = item.order_index
+
+    lesson_ids = {
+        lesson.id
+        for section in course.sections
+        for lesson in section.lessons
+    }
+    for item in data.lessons:
+        if item.id not in lesson_ids:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Lesson {item.id} not in course",
+            )
+        lesson = db.query(Lesson).filter(Lesson.id == item.id).first()
+        if lesson:
+            lesson.order_index = item.order_index
+
+    db.commit()
+    return get_course(db, course_id)
 
 
 def set_course_thumbnail(
@@ -216,10 +358,27 @@ def set_course_thumbnail(
     return get_course(db, course_id)
 
 
-def delete_course(db: Session, course_id: UUID, instructor_id: UUID) -> None:
-    course = _verify_course_owner(db.query(Course).filter(Course.id == course_id).first(), instructor_id)
-    db.delete(course)
+def set_course_thumbnail_for_admin(
+    db: Session, course_id: UUID, thumbnail_url: str
+) -> Course:
+    """Any platform admin may set a course thumbnail (not limited to instructor_id)."""
+    course = get_course(db, course_id)
+    if not course:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Course not found",
+        )
+    course.thumbnail_url = thumbnail_url
     db.commit()
+    return get_course(db, course_id)
+
+
+def delete_course(
+    db: Session, course_id: UUID, instructor_id: UUID, deleted_by: UUID
+) -> None:
+    from app.services.archive_service import archive_and_delete_course
+
+    archive_and_delete_course(db, course_id, instructor_id, deleted_by)
 
 
 def unpublish_course(db: Session, course_id: UUID, instructor_id: UUID) -> Course:
@@ -251,6 +410,9 @@ def update_lesson(
         if field == "video_asset_id":
             continue
         setattr(lesson, field, value)
+
+    if "title" in update_data:
+        _maybe_sync_lesson_video_title(lesson)
 
     db.commit()
     db.refresh(lesson)
@@ -284,6 +446,7 @@ def update_course(
             detail="Not authorized to update this course",
         )
 
+    previous_status = course.status
     update_data = course_update.model_dump(exclude_unset=True)
     for field, value in update_data.items():
         if field == "status" and hasattr(value, "value"):
@@ -302,6 +465,18 @@ def update_course(
 
     db.commit()
     db.refresh(course)
+
+    if (
+        "status" in update_data
+        and previous_status != CourseStatus.PUBLISHED.value
+        and course.status == CourseStatus.PUBLISHED.value
+    ):
+        from app.services.catalog_realtime_service import broadcast_catalog_updated
+        from app.services.notification_service import notify_students_new_course
+
+        notify_students_new_course(db, course)
+        broadcast_catalog_updated(course.id)
+
     return course
 
 
@@ -411,6 +586,7 @@ def attach_lesson_video_asset(
         duration_seconds=details.duration_seconds,
         max_height=details.max_height,
     )
+    _maybe_sync_lesson_video_title(lesson)
     db.commit()
     db.refresh(lesson)
     return lesson

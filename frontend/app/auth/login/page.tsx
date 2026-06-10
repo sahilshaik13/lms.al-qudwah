@@ -4,40 +4,31 @@ import { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
-import {
-  getLoginMethods,
-  sendPhoneOtp,
-  LoginMethod,
-  LoginMethodInfo,
-} from '@/lib/api-client';
+import { AuthLayout } from '@/components/lms/auth-layout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Card } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { GoogleSignInButton } from '@/components/lms/google-sign-in-button';
 
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { signInWithMethod, isAuthenticated, loading: authLoading, user } = useAuth();
+  const { signIn, isAuthenticated, loading: authLoading, user } = useAuth();
 
-  const [phase, setPhase] = useState<'email' | 'method'>('email');
   const [email, setEmail] = useState('');
-  const [methods, setMethods] = useState<LoginMethodInfo[]>([]);
-  const [selectedMethod, setSelectedMethod] = useState<LoginMethod>('email_password');
   const [password, setPassword] = useState('');
-  const [totpCode, setTotpCode] = useState('');
-  const [phoneOtp, setPhoneOtp] = useState('');
-  const [otpSent, setOtpSent] = useState(false);
-
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (searchParams.get('registered') === '1') {
-      setSuccess('Account created. Sign in with your chosen login method.');
+      setSuccess('Account created. Sign in with your email and password.');
+    }
+    const oauthError = searchParams.get('oauth_error');
+    if (oauthError) {
+      setError(oauthError);
     }
   }, [searchParams]);
 
@@ -51,65 +42,24 @@ function LoginForm() {
     router.replace(user?.role === 'admin' ? '/admin' : '/dashboard');
   }, [isAuthenticated, authLoading, user, router, searchParams]);
 
-  const visibleMethods = methods.filter((m) => m.enabled);
-
-  const handleLoadMethods = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-    setLoading(true);
-    try {
-      const response = await getLoginMethods(email);
-      const enabled = response.methods.filter((m) => m.enabled);
-      if (enabled.length === 0) {
-        setError('No login methods are enabled for this account.');
-        return;
-      }
-      setMethods(enabled);
-      const primary = enabled.find((m) => m.is_primary) || enabled[0];
-      setSelectedMethod(primary.method);
-      setPhase('method');
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Could not load login methods');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleSendOtp = async () => {
-    setError('');
-    setLoading(true);
-    try {
-      const result = await sendPhoneOtp(email);
-      setOtpSent(true);
-      setSuccess(result.message);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to send OTP');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setSuccess('');
 
-    const methodInfo = visibleMethods.find((m) => m.method === selectedMethod);
-    if (!methodInfo) {
-      setError('Please select a valid login method.');
+    const emailValue = email.trim();
+    if (!emailValue) {
+      setError('Please enter your email');
+      return;
+    }
+    if (!password) {
+      setError('Please enter your password');
       return;
     }
 
     setLoading(true);
     try {
-      await signInWithMethod({
-        email,
-        method: selectedMethod,
-        password: selectedMethod !== 'phone_otp' ? password : undefined,
-        totp_code:
-          selectedMethod === 'email_password_totp' ? totpCode : undefined,
-        phone_otp: selectedMethod === 'phone_otp' ? phoneOtp : undefined,
-      });
+      await signIn(emailValue, password);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to sign in');
     } finally {
@@ -118,184 +68,97 @@ function LoginForm() {
   };
 
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center px-4">
-      <Card className="w-full max-w-md p-6 space-y-6">
-        <div className="space-y-2 text-center">
-          <h1 className="text-2xl font-bold">Welcome Back</h1>
-          <p className="text-muted-foreground">Sign in to your lms.al-qudwah account</p>
+    <AuthLayout
+      title="Welcome Back"
+      subtitle="Sign in to continue your learning"
+    >
+      {success && (
+        <Alert className="mb-4 border-primary/30 bg-primary/10">
+          <AlertDescription>{success}</AlertDescription>
+        </Alert>
+      )}
+
+      {error && (
+        <Alert variant="destructive" className="mb-4">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+
+      <GoogleSignInButton redirectPath={searchParams.get('redirect')} />
+
+      <div className="relative my-6">
+        <div className="absolute inset-0 flex items-center">
+          <span className="w-full border-t border-outline-variant" />
         </div>
-
-        {success && (
-          <Alert>
-            <AlertDescription>{success}</AlertDescription>
-          </Alert>
-        )}
-
-        {error && (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-
-        {phase === 'email' && (
-          <form onSubmit={handleLoadMethods} className="space-y-4" noValidate>
-            <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
-              <Input
-                id="email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                data-testid="login-email-input"
-              />
-            </div>
-            <Button type="submit" className="w-full bg-blue-600 hover:bg-blue-700" disabled={loading} data-testid="login-continue-button">
-              {loading ? 'Loading...' : 'Continue'}
-            </Button>
-            <div className="text-center text-sm">
-              <Link href="/auth/forgot-password" className="text-blue-600 hover:text-blue-700 font-medium">
-                Forgot password?
-              </Link>
-            </div>
-          </form>
-        )}
-
-        {phase === 'method' && (
-          <form onSubmit={handleLogin} className="space-y-4" noValidate>
-            <p className="text-sm text-muted-foreground">Signing in as {email}</p>
-
-            {visibleMethods.length > 1 && (
-              <div className="space-y-2">
-                <Label>Login method</Label>
-                <RadioGroup
-                  value={selectedMethod}
-                  onValueChange={(v) => {
-                    setSelectedMethod(v as LoginMethod);
-                    setError('');
-                  }}
-                >
-                  {visibleMethods.map((method) => (
-                    <div key={method.method} className="flex items-center gap-2">
-                      <RadioGroupItem
-                        value={method.method}
-                        id={`login-${method.method}`}
-                      />
-                      <Label htmlFor={`login-${method.method}`}>
-                        {method.label}
-                        {method.is_primary ? ' (primary)' : ''}
-                      </Label>
-                    </div>
-                  ))}
-                </RadioGroup>
-              </div>
-            )}
-
-            {visibleMethods.length === 1 && (
-              <p className="text-sm text-muted-foreground">
-                Signing in with {visibleMethods[0].label}
-              </p>
-            )}
-
-            {selectedMethod === 'passkey' && (
-              <Alert>
-                <AlertDescription>
-                  Passkey login is coming soon. Please choose another method.
-                </AlertDescription>
-              </Alert>
-            )}
-
-            {selectedMethod !== 'phone_otp' && selectedMethod !== 'passkey' && (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="password">Password</Label>
-                  <Link
-                    href="/auth/forgot-password"
-                    className="text-xs text-blue-600 hover:text-blue-700 font-medium"
-                  >
-                    Forgot password?
-                  </Link>
-                </div>
-                <Input
-                  id="password"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  data-testid="login-password-input"
-                />
-              </div>
-            )}
-
-            {selectedMethod === 'email_password_totp' && (
-              <div className="space-y-2">
-                <Label htmlFor="totp">Authenticator code</Label>
-                <Input
-                  id="totp"
-                  placeholder="123456"
-                  value={totpCode}
-                  onChange={(e) => setTotpCode(e.target.value)}
-                  required
-                />
-              </div>
-            )}
-
-            {selectedMethod === 'phone_otp' && (
-              <div className="space-y-3">
-                <Button type="button" variant="outline" className="w-full" onClick={handleSendOtp} disabled={loading}>
-                  {otpSent ? 'Resend OTP' : 'Send OTP to phone'}
-                </Button>
-                <div className="space-y-2">
-                  <Label htmlFor="phoneOtp">Phone OTP</Label>
-                  <Input
-                    id="phoneOtp"
-                    placeholder="123456"
-                    value={phoneOtp}
-                    onChange={(e) => setPhoneOtp(e.target.value)}
-                    required
-                  />
-                </div>
-              </div>
-            )}
-
-            <div className="flex gap-3">
-              <Button
-                type="button"
-                variant="outline"
-                className="flex-1"
-                onClick={() => {
-                  setPhase('email');
-                  setMethods([]);
-                }}
-              >
-                Back
-              </Button>
-              <Button
-                type="submit"
-                className="flex-1 bg-blue-600 hover:bg-blue-700"
-                disabled={loading || selectedMethod === 'passkey'}
-                data-testid="login-submit-button"
-              >
-                {loading ? 'Signing in...' : 'Sign In'}
-              </Button>
-            </div>
-          </form>
-        )}
-
-        <div className="text-center text-sm">
-          <span className="text-muted-foreground">Don&apos;t have an account? </span>
-          <Link href="/auth/signup" className="text-blue-600 hover:text-blue-700 font-medium">
-            Sign Up
-          </Link>
+        <div className="relative flex justify-center text-xs uppercase">
+          <span className="bg-surface-container-low px-2 text-muted-foreground">or</span>
         </div>
-      </Card>
-    </div>
+      </div>
+
+      <form onSubmit={handleLogin} className="space-y-4" noValidate>
+        <div className="space-y-2">
+          <Label htmlFor="email">Email</Label>
+          <Input
+            id="email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="bg-surface-container-high border-outline-variant focus-visible:ring-primary"
+            data-testid="email-input"
+          />
+        </div>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <Label htmlFor="password">Password</Label>
+            <Link
+              href="/auth/forgot-password"
+              className="text-xs text-primary hover:underline font-medium"
+            >
+              Forgot password?
+            </Link>
+          </div>
+          <Input
+            id="password"
+            name="password"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className="bg-surface-container-high border-outline-variant focus-visible:ring-primary"
+            data-testid="password-input"
+          />
+        </div>
+        <Button
+          type="submit"
+          className="w-full bg-primary text-primary-foreground hover:bg-primary-fixed-dim font-semibold"
+          disabled={loading}
+          data-testid="submit-button"
+        >
+          {loading ? 'Signing in...' : 'Sign In'}
+        </Button>
+      </form>
+
+      <p className="text-center text-sm text-muted-foreground mt-6">
+        Don&apos;t have an account?{' '}
+        <Link href="/auth/signup" className="text-primary hover:underline font-medium">
+          Sign up
+        </Link>
+      </p>
+    </AuthLayout>
   );
 }
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Loading...</div>}>
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center text-muted-foreground">
+          Loading...
+        </div>
+      }
+    >
       <LoginForm />
     </Suspense>
   );

@@ -11,6 +11,7 @@ import {
   DEFAULT_CACHE_TTL_MS,
   readLocalCache,
   removeLocalCache,
+  removeLocalCacheByPrefix,
   writeLocalCache,
 } from './local-cache';
 import { AnalyticsPeriod, LessonAnalytics, TimeseriesResponse, VideoAnalyticsSummary } from './types';
@@ -50,18 +51,10 @@ export function writeTimeseriesCache(
 }
 
 export function invalidateTimeseriesCache(scope?: TimeseriesScope): void {
-  if (typeof window === 'undefined') return;
-
   const prefix = scope
     ? `${TIMESERIES_PREFIX}${timeseriesScopeKey(scope)}`
     : TIMESERIES_PREFIX;
-
-  for (let i = localStorage.length - 1; i >= 0; i -= 1) {
-    const key = localStorage.key(i);
-    if (key?.startsWith(prefix)) {
-      localStorage.removeItem(key);
-    }
-  }
+  removeLocalCacheByPrefix(prefix);
 }
 
 export async function loadTimeseries(
@@ -127,14 +120,7 @@ export function invalidateLessonAnalyticsCache(courseId: string, lessonId?: stri
     return;
   }
 
-  if (typeof window === 'undefined') return;
-  const prefix = `${LESSON_PREFIX}${courseId}:`;
-  for (let i = localStorage.length - 1; i >= 0; i -= 1) {
-    const key = localStorage.key(i);
-    if (key?.startsWith(prefix)) {
-      localStorage.removeItem(key);
-    }
-  }
+  removeLocalCacheByPrefix(`${LESSON_PREFIX}${courseId}:`);
 }
 
 export async function loadLessonAnalytics(
@@ -214,6 +200,19 @@ export function subscribeToAnalyticsRealtime(
         onChange()
       );
   }
+
+  channel = channel
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'watch_events' }, () =>
+      onChange()
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'lesson_watch_sessions' },
+      () => onChange()
+    )
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'quiz_attempts' }, () =>
+      onChange()
+    );
 
   return channel.subscribe();
 }

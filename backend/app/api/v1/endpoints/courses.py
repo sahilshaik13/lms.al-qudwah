@@ -1,7 +1,19 @@
 import json
 import logging
+import time
 
-from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Header, Request
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    Form,
+    HTTPException,
+    status,
+    UploadFile,
+    File,
+    Header,
+    Request,
+)
 
 from sqlalchemy.orm import Session
 
@@ -26,6 +38,7 @@ from app.schemas.course import (
     CoursePublicDetailResponse,
 
     CourseContentInput,
+    CourseContentReorderInput,
 
     SectionCreate,
 
@@ -49,6 +62,18 @@ from app.models.user import User, UserRole
 
 from app.models.course import CourseStatus, Lesson
 
+from app.schemas.announcement import CourseAnnouncementCreate, CourseAnnouncementResponse
+from app.schemas.coupon import AvailableCouponListResponse
+from app.schemas.course_review import CourseRatingSummary
+from app.schemas.enrollment_admin import CourseStudentItem, CourseStudentListResponse
+from app.services.announcement_service import create_course_announcement, list_course_announcements
+from app.services.review_service import get_course_rating_summary
+from app.jobs.email_jobs import send_announcement_emails_job
+from app.services.enrollment_service import (
+    get_course_students,
+    reset_student_course_progress,
+    unenroll_student_from_course,
+)
 from app.services.course_service import (
 
     get_courses,
@@ -70,8 +95,9 @@ from app.services.course_service import (
     delete_course,
 
     sync_course_content,
+    reorder_course_content,
 
-    set_course_thumbnail,
+    set_course_thumbnail_for_admin,
 
     create_section,
 
@@ -84,10 +110,50 @@ from app.services.course_service import (
 
 )
 
-from app.services.video_service import course_to_public_detail, get_admin_lesson_embed, get_preview_lesson_embed
+from app.services.coupon_service import list_available_coupons_for_course
+from app.services.video_service import (
+    backfill_lesson_durations_from_bunny,
+    course_to_public_detail,
+    get_admin_lesson_embed,
+    get_preview_lesson_embed,
+)
 from app.services import analytics_cache
 from app.schemas.lesson_analytics import LessonAnalyticsResponse
-from app.services.storage_service import upload_course_thumbnail as upload_thumbnail_to_storage
+from app.schemas.quiz import QuizAdminResponse, QuizUpsertInput
+from app.schemas.course_draft import CourseCreateDraft
+from app.schemas.lesson_resource import (
+    LessonChapterResponse,
+    LessonChaptersInput,
+    LessonNotesInput,
+    LessonNotesResponse,
+    LessonResourceResponse,
+)
+from app.services.quiz_service import delete_admin_quiz, get_admin_quiz, upsert_admin_quiz
+from app.services.lesson_resource_service import (
+    create_lesson_resource,
+    delete_lesson_resource,
+    get_lesson_chapters,
+    get_lesson_notes,
+    list_lesson_resources,
+    save_lesson_notes,
+    update_lesson_chapters,
+    upload_lesson_caption,
+)
+from app.services.bunny_thumbnail_service import (
+    upload_course_thumbnail as upload_thumbnail_to_bunny,
+    upload_draft_thumbnail as upload_draft_thumbnail_to_bunny,
+)
+from app.services.course_draft_cache import (
+    delete_create_course_draft,
+    get_create_course_draft,
+    redis_draft_cache_available,
+    set_create_course_draft,
+)
+from app.services.course_draft_service import (
+    ensure_draft_shell,
+    enrich_draft_media_urls,
+    merge_thumbnail_url,
+)
 from app.services.bunny_stream_service import (
     create_direct_upload,
     get_asset_details,
@@ -146,6 +212,16 @@ def list_published_courses(db: Session = Depends(get_db)):
     return get_courses(db, status=CourseStatus.PUBLISHED)
 
 
+@router.get("/public/search", response_model=List[CourseListResponse])
+def search_published_courses(
+    q: str = "",
+    db: Session = Depends(get_db),
+):
+    from app.services.course_service import search_published_courses as search_svc
+
+    return search_svc(db, q)
+
+
 
 
 
@@ -156,7 +232,28 @@ def get_published_course_detail(course_id: UUID, db: Session = Depends(get_db)):
     course = get_published_course(db, course_id)
     if not course:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course not found")
-    return course_to_public_detail(course)
+    from app.services.coupon_service import list_available_coupons_for_course
+
+    backfill_lesson_durations_from_bunny(db, course)
+    coupons = list_available_coupons_for_course(db, course_id)
+    return course_to_public_detail(
+        course,
+        available_coupons=[offer.model_dump() for offer in coupons],
+    )
+
+
+@router.get("/public/{course_id}/reviews", response_model=CourseRatingSummary)
+def get_public_course_reviews(course_id: UUID, db: Session = Depends(get_db)):
+    return get_course_rating_summary(db, course_id)
+
+
+@router.get(
+    "/public/{course_id}/available-coupons",
+    response_model=AvailableCouponListResponse,
+)
+def get_public_available_coupons(course_id: UUID, db: Session = Depends(get_db)):
+    items = list_available_coupons_for_course(db, course_id)
+    return AvailableCouponListResponse(items=items)
 
 
 @router.get(
@@ -239,19 +336,14 @@ def create_course_and_content(
     )
 
     course_data = CourseCreate(
-
         title=payload.title,
-
         description=payload.description,
-
+        category=payload.category,
+        level=payload.level,
         price=payload.price,
-
         is_subscription=payload.is_subscription,
-
         thumbnail_url=payload.thumbnail_url,
-
         video_mode=payload.video_mode,
-
     )
 
     return create_course_with_content(
@@ -268,6 +360,79 @@ def create_course_and_content(
 
 
 
+
+
+@router.get("/admin/create-draft", response_model=CourseCreateDraft)
+def get_admin_create_draft(
+    current_user: User = Depends(get_current_active_user),
+):
+    _require_admin(current_user)
+    if not redis_draft_cache_available():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="draft_cache_unavailable",
+        )
+    raw = get_create_course_draft(current_user.id)
+    if not raw or not raw.get("curriculum", {}).get("modules"):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No draft found")
+    enriched = enrich_draft_media_urls(raw)
+    set_create_course_draft(current_user.id, enriched)
+    return CourseCreateDraft.model_validate(enriched)
+
+
+@router.put("/admin/create-draft", response_model=CourseCreateDraft)
+def upsert_admin_create_draft(
+    payload: CourseCreateDraft,
+    current_user: User = Depends(get_current_active_user),
+):
+    _require_admin(current_user)
+    if not redis_draft_cache_available():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="draft_cache_unavailable",
+        )
+    data = payload.model_dump(mode="json")
+    data["savedAt"] = data.get("savedAt") or int(time.time() * 1000)
+    data = enrich_draft_media_urls(data)
+    if not set_create_course_draft(current_user.id, data):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="draft_cache_unavailable",
+        )
+    return CourseCreateDraft.model_validate(data)
+
+
+@router.post("/admin/create-draft/thumbnail")
+async def upload_create_draft_thumbnail(
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_active_user),
+):
+    _require_admin(current_user)
+    if not redis_draft_cache_available():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="draft_cache_unavailable",
+        )
+    file_bytes = await file.read()
+    raw = get_create_course_draft(current_user.id)
+    draft = ensure_draft_shell(current_user.id, raw)
+    public_url, thumbnail_video_id = upload_draft_thumbnail_to_bunny(
+        current_user.id,
+        draft,
+        file_bytes,
+        file.content_type or "",
+        file.filename,
+    )
+    merge_thumbnail_url(current_user.id, public_url, thumbnail_video_id=thumbnail_video_id)
+    return {"thumbnail_url": public_url}
+
+
+@router.delete("/admin/create-draft", status_code=status.HTTP_204_NO_CONTENT)
+def delete_admin_create_draft(
+    current_user: User = Depends(get_current_active_user),
+):
+    _require_admin(current_user)
+    delete_create_course_draft(current_user.id)
 
 
 @router.get("/admin/{course_id}", response_model=CourseResponse)
@@ -317,8 +482,9 @@ def create_stream_upload_session(
     current_user: User = Depends(get_current_active_user),
 ):
     _require_admin(current_user)
+    upload_title = (payload.title or payload.filename or "").strip() or "Untitled video"
     session = create_direct_upload(
-        filename=payload.filename,
+        upload_title,
         max_duration_seconds=payload.max_duration_seconds or 21600,
     )
     return StreamUploadSessionResponse(
@@ -343,12 +509,15 @@ def get_stream_asset_status(
         duration_seconds=details.duration_seconds,
         max_height=details.max_height,
         playback_hls_url=details.playback_hls_url,
+        thumbnail_url=details.thumbnail_url,
+        encode_progress=details.encode_progress,
     )
 
 
 @router.post("/admin/videos/webhook", status_code=status.HTTP_204_NO_CONTENT)
 async def bunny_stream_webhook(
     request: Request,
+    background_tasks: BackgroundTasks,
     bunny_signature: str | None = Header(default=None, alias="X-BunnyStream-Signature"),
     bunny_signature_version: str | None = Header(
         default=None, alias="X-BunnyStream-Signature-Version"
@@ -356,8 +525,9 @@ async def bunny_stream_webhook(
     bunny_signature_algorithm: str | None = Header(
         default=None, alias="X-BunnyStream-Signature-Algorithm"
     ),
-    db: Session = Depends(get_db),
 ):
+    from app.jobs.video_jobs import process_bunny_video_webhook
+
     body = await request.body()
     if not verify_bunny_webhook_signature(
         body,
@@ -368,36 +538,10 @@ async def bunny_stream_webhook(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid webhook signature")
 
     payload = json.loads(body.decode("utf-8")) if body else {}
-    if not isinstance(payload, dict):
+    if not isinstance(payload, dict) or not payload.get("VideoGuid"):
         return
 
-    video_id = payload.get("VideoGuid")
-    if not video_id:
-        return
-
-    status_value = map_bunny_webhook_status(payload.get("Status"))
-    duration_value = None
-    max_height = None
-    if status_value in {"ready", "uploaded", "processing"}:
-        try:
-            details = get_asset_details(video_id)
-            status_value = _coerce_video_status(details.status)
-            duration_value = details.duration_seconds
-            max_height = details.max_height
-        except HTTPException:
-            pass
-
-    lessons = db.query(Lesson).filter(Lesson.video_asset_id == video_id).all()
-    for lesson in lessons:
-        lesson.video_status = status_value
-        if isinstance(duration_value, int):
-            lesson.video_duration_seconds = duration_value
-        if max_height is not None:
-            lesson.video_max_height = max_height
-        if lesson.section and lesson.section.course:
-            analytics_cache.invalidate_instructor_analytics(lesson.section.course.instructor_id)
-    db.commit()
-    return
+    background_tasks.add_task(process_bunny_video_webhook, payload)
 
 
 @router.get(
@@ -439,7 +583,191 @@ def attach_lesson_video_endpoint(
     return lesson
 
 
+@router.get(
+    "/admin/{course_id}/sections/{section_id}/quiz",
+    response_model=QuizAdminResponse | None,
+)
+def get_admin_section_quiz(
+    course_id: UUID,
+    section_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    _require_admin(current_user)
+    return get_admin_quiz(db, current_user.id, course_id, section_id)
 
+
+@router.put(
+    "/admin/{course_id}/sections/{section_id}/quiz",
+    response_model=QuizAdminResponse,
+)
+def upsert_admin_section_quiz(
+    course_id: UUID,
+    section_id: UUID,
+    payload: QuizUpsertInput,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    _require_admin(current_user)
+    return upsert_admin_quiz(db, current_user.id, course_id, section_id, payload)
+
+
+@router.delete(
+    "/admin/{course_id}/sections/{section_id}/quiz",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_admin_section_quiz(
+    course_id: UUID,
+    section_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    _require_admin(current_user)
+    delete_admin_quiz(db, current_user.id, course_id, section_id)
+
+
+@router.get(
+    "/admin/{course_id}/lessons/{lesson_id}/resources",
+    response_model=List[LessonResourceResponse],
+)
+def list_admin_lesson_resources(
+    course_id: UUID,
+    lesson_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    _require_admin(current_user)
+    return list_lesson_resources(
+        db, course_id, lesson_id, instructor_id=current_user.id
+    )
+
+
+@router.post(
+    "/admin/{course_id}/lessons/{lesson_id}/resources",
+    response_model=LessonResourceResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def upload_admin_lesson_resource(
+    course_id: UUID,
+    lesson_id: UUID,
+    title: str = Form(...),
+    file_type: str | None = Form(None),
+    position: int = Form(0),
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    _require_admin(current_user)
+    return create_lesson_resource(
+        db,
+        current_user.id,
+        course_id,
+        lesson_id,
+        title,
+        file,
+        file_type=file_type,
+        position=position,
+    )
+
+
+@router.delete(
+    "/admin/{course_id}/lessons/{lesson_id}/resources/{resource_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_admin_lesson_resource(
+    course_id: UUID,
+    lesson_id: UUID,
+    resource_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    _require_admin(current_user)
+    delete_lesson_resource(db, current_user.id, course_id, lesson_id, resource_id)
+
+
+@router.get(
+    "/admin/{course_id}/lessons/{lesson_id}/notes",
+    response_model=LessonNotesResponse,
+)
+def get_admin_lesson_notes(
+    course_id: UUID,
+    lesson_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    _require_admin(current_user)
+    return get_lesson_notes(
+        db, course_id, lesson_id, instructor_id=current_user.id
+    )
+
+
+@router.put(
+    "/admin/{course_id}/lessons/{lesson_id}/notes",
+    response_model=LessonNotesResponse,
+)
+def update_admin_lesson_notes(
+    course_id: UUID,
+    lesson_id: UUID,
+    payload: LessonNotesInput,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    _require_admin(current_user)
+    return save_lesson_notes(
+        db, current_user.id, course_id, lesson_id, payload
+    )
+
+
+@router.get(
+    "/admin/{course_id}/lessons/{lesson_id}/chapters",
+    response_model=List[LessonChapterResponse],
+)
+def get_admin_lesson_chapters(
+    course_id: UUID,
+    lesson_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    _require_admin(current_user)
+    return get_lesson_chapters(
+        db, course_id, lesson_id, instructor_id=current_user.id
+    )
+
+
+@router.put(
+    "/admin/{course_id}/lessons/{lesson_id}/chapters",
+    response_model=List[LessonChapterResponse],
+)
+def update_admin_lesson_chapters(
+    course_id: UUID,
+    lesson_id: UUID,
+    payload: LessonChaptersInput,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    _require_admin(current_user)
+    return update_lesson_chapters(
+        db, current_user.id, course_id, lesson_id, payload
+    )
+
+
+@router.post(
+    "/admin/{course_id}/lessons/{lesson_id}/captions",
+    response_model=LessonResponse,
+)
+def upload_admin_lesson_caption(
+    course_id: UUID,
+    lesson_id: UUID,
+    srclang: str = Form(...),
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    _require_admin(current_user)
+    lesson = upload_lesson_caption(
+        db, current_user.id, course_id, lesson_id, srclang, file
+    )
+    return lesson
 
 
 @router.patch("/admin/{course_id}", response_model=CourseResponse)
@@ -483,7 +811,109 @@ def sync_course_content_endpoint(
     return sync_course_content(db, course_id, current_user.id, content)
 
 
+@router.patch("/admin/{course_id}/content/reorder", response_model=CourseResponse)
+def reorder_course_content_endpoint(
+    course_id: UUID,
+    payload: CourseContentReorderInput,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    _require_admin(current_user)
+    return reorder_course_content(db, course_id, current_user.id, payload)
 
+
+@router.get("/admin/{course_id}/students", response_model=CourseStudentListResponse)
+def list_course_students(
+    course_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    _require_admin(current_user)
+    course = get_course(db, course_id)
+    if not course or course.instructor_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course not found")
+
+    enrollments = get_course_students(db, course_id)
+    items = [
+        CourseStudentItem(
+            student_id=e.student_id,
+            enrollment_id=e.id,
+            full_name=(e.student.full_name or e.student.email) if e.student else "Student",
+            email=e.student.email if e.student else "",
+            enrolled_at=e.enrollment_date,
+            progress_pct=float(e.progress_percentage or 0),
+            last_active=e.last_watched_at,
+            completed=e.status == "completed",
+        )
+        for e in enrollments
+    ]
+    return CourseStudentListResponse(items=items, total=len(items))
+
+
+@router.post("/admin/{course_id}/students/{student_id}/unenroll", status_code=status.HTTP_204_NO_CONTENT)
+def unenroll_course_student(
+    course_id: UUID,
+    student_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    _require_admin(current_user)
+    course = get_course(db, course_id)
+    if not course or course.instructor_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course not found")
+    unenroll_student_from_course(db, course_id, student_id)
+
+
+@router.post(
+    "/admin/{course_id}/students/{student_id}/reset-progress",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def reset_course_student_progress(
+    course_id: UUID,
+    student_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    _require_admin(current_user)
+    course = get_course(db, course_id)
+    if not course or course.instructor_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course not found")
+    reset_student_course_progress(db, course_id, student_id)
+
+
+@router.get(
+    "/admin/{course_id}/announcements",
+    response_model=List[CourseAnnouncementResponse],
+)
+def list_admin_course_announcements(
+    course_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    _require_admin(current_user)
+    return list_course_announcements(db, course_id, current_user.id)
+
+
+@router.post(
+    "/admin/{course_id}/announcements",
+    response_model=CourseAnnouncementResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def post_course_announcement(
+    course_id: UUID,
+    payload: CourseAnnouncementCreate,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    _require_admin(current_user)
+    announcement = create_course_announcement(db, course_id, current_user.id, payload)
+    background_tasks.add_task(
+        send_announcement_emails_job,
+        str(course_id),
+        str(announcement.id),
+    )
+    return announcement
 
 
 @router.post("/admin/{course_id}/thumbnail", response_model=CourseResponse)
@@ -495,13 +925,14 @@ async def upload_course_thumbnail_endpoint(
 ):
     _require_admin(current_user)
     file_bytes = await file.read()
-    public_url = upload_thumbnail_to_storage(
+    public_url = upload_thumbnail_to_bunny(
+        db,
         course_id=course_id,
         file_bytes=file_bytes,
         content_type=file.content_type or "application/octet-stream",
         filename=file.filename,
     )
-    return set_course_thumbnail(db, course_id, current_user.id, public_url)
+    return set_course_thumbnail_for_admin(db, course_id, public_url)
 
 
 
@@ -521,7 +952,7 @@ def delete_course_endpoint(
 
     _require_admin(current_user)
 
-    delete_course(db, course_id, current_user.id)
+    delete_course(db, course_id, current_user.id, current_user.id)
 
 
 

@@ -2,6 +2,18 @@
 -- Run this in Supabase SQL Editor
 -- For courses/enrollments recursion only, see fix-courses-rls-recursion.sql
 
+-- users: drop every policy (clears dashboard experiments that cause 42P17 loops)
+DO $$
+DECLARE pol record;
+BEGIN
+  FOR pol IN
+    SELECT policyname FROM pg_policies
+    WHERE schemaname = 'public' AND tablename = 'users'
+  LOOP
+    EXECUTE format('DROP POLICY IF EXISTS %I ON public.users', pol.policyname);
+  END LOOP;
+END $$;
+
 -- users: keep policies simple — never reference other tables
 DROP POLICY IF EXISTS "Users can read their own profile" ON users;
 CREATE POLICY "Users can read their own profile" ON users

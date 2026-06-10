@@ -1,22 +1,21 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
-import { useRouter, useParams } from 'next/navigation';
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useRouter, useParams, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { Course, Section, Lesson, Progress } from '@/lib/types';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Header } from '@/components/header';
+import { CourseViewerSkeleton } from '@/components/lms/course-viewer-skeleton';
 import { VideoPlayer } from '@/components/video-player';
 import { LessonEngagement } from '@/components/lesson-engagement';
-import { CheckCircle2, Circle } from 'lucide-react';
+import { CourseViewerShell } from '@/components/lms/course-viewer-shell';
 import {
   getEnrolledCourse,
   getStudentEnrollments,
   getEnrollmentProgress,
   markLessonComplete,
 } from '@/lib/data-api';
+import { subscribeToEnrollmentProgress } from '@/lib/realtime-subscriptions';
+import { useSupabaseRealtimeToken } from '@/hooks/use-supabase-realtime-token';
 
 interface CoursePlayerPageProps {
   params: Promise<{ courseId: string }>;
@@ -24,6 +23,7 @@ interface CoursePlayerPageProps {
 
 export default function CoursePlayerPage(_props: CoursePlayerPageProps) {
   const { courseId } = useParams<{ courseId: string }>();
+  const searchParams = useSearchParams();
   const router = useRouter();
   const { isAuthenticated, loading: authLoading } = useAuth();
   const [course, setCourse] = useState<Course | null>(null);
@@ -31,6 +31,20 @@ export default function CoursePlayerPage(_props: CoursePlayerPageProps) {
   const [currentLesson, setCurrentLesson] = useState<Lesson | null>(null);
   const [progress, setProgress] = useState<Progress[]>([]);
   const [loading, setLoading] = useState(true);
+  const [completeError, setCompleteError] = useState('');
+  const [playbackSeconds, setPlaybackSeconds] = useState(0);
+  const [seekToSeconds, setSeekToSeconds] = useState<number | null>(null);
+  const [noteCaptureTimestamp, setNoteCaptureTimestamp] = useState<number | null>(null);
+  const realtimeToken = useSupabaseRealtimeToken();
+
+  const refreshProgress = useCallback(async (enrollmentId: string) => {
+    try {
+      const progressData = await getEnrollmentProgress(enrollmentId);
+      setProgress(progressData);
+    } catch {
+      // ignore silent refresh errors
+    }
+  }, []);
 
   useEffect(() => {
     if (authLoading) return;
@@ -65,8 +79,9 @@ export default function CoursePlayerPage(_props: CoursePlayerPageProps) {
         const orderedLessons = (courseData.sections ?? []).flatMap(
           (s) => s.lessons ?? []
         );
-        // Continue where you left off: resume the last watched lesson, else first.
+        const lessonFromUrl = searchParams.get('lesson');
         const resumeLesson =
+          (lessonFromUrl && orderedLessons.find((l) => l.id === lessonFromUrl)) ||
           (studentEnrollment.last_lesson_id &&
             orderedLessons.find((l) => l.id === studentEnrollment.last_lesson_id)) ||
           orderedLessons[0];
@@ -82,28 +97,25 @@ export default function CoursePlayerPage(_props: CoursePlayerPageProps) {
     };
 
     fetchCourseData();
-  }, [isAuthenticated, authLoading, courseId, router]);
+  }, [isAuthenticated, authLoading, courseId, router, searchParams]);
 
-  const handleLessonComplete = async () => {
-    if (!currentLesson || !enrollment) return;
+  useEffect(() => {
+    if (!enrollment?.id || !realtimeToken) return;
 
-    try {
-      await markLessonComplete(enrollment.id, currentLesson.id);
-      setProgress((prev) =>
-        prev.some((p) => p.lesson_id === currentLesson.id)
-          ? prev
-          : [...prev, { lesson_id: currentLesson.id, is_completed: true } as Progress]
-      );
-    } catch (error) {
-      console.error('Error marking lesson complete:', error);
-    }
-  };
+    const channel = subscribeToEnrollmentProgress(
+      enrollment.id,
+      realtimeToken,
+      () => {
+        void refreshProgress(enrollment.id);
+      },
+      'player'
+    );
 
-  const isLessonCompleted = (lessonId: string) => {
-    return progress.some((p) => p.lesson_id === lessonId && p.is_completed);
-  };
+    return () => {
+      channel?.unsubscribe();
+    };
+  }, [enrollment?.id, realtimeToken, refreshProgress]);
 
-  // Flat, ordered lesson list — powers auto-advance "next lesson".
   const orderedLessons = useMemo(
     () => (course?.sections ?? []).flatMap((s: Section) => s.lessons ?? []),
     [course]
@@ -116,6 +128,48 @@ export default function CoursePlayerPage(_props: CoursePlayerPageProps) {
       : null;
   }, [orderedLessons, currentLesson]);
 
+  const currentSection = useMemo(
+    () =>
+      course?.sections?.find((s) =>
+        (s.lessons ?? []).some((l) => l.id === currentLesson?.id)
+      ) ?? null,
+    [course, currentLesson]
+  );
+
+  useEffect(() => {
+    setPlaybackSeconds(0);
+  }, [currentLesson?.id]);
+
+  const handleLessonComplete = async () => {
+    if (!currentLesson || !enrollment) return;
+
+    setCompleteError('');
+    try {
+      await markLessonComplete(enrollment.id, currentLesson.id);
+      setProgress((prev) => {
+        const existing = prev.find((p) => p.lesson_id === currentLesson.id);
+        if (existing) {
+          return prev.map((p) =>
+            p.lesson_id === currentLesson.id ? { ...p, is_completed: true } : p
+          );
+        }
+        return [
+          ...prev,
+          {
+            lesson_id: currentLesson.id,
+            enrollment_id: enrollment.id,
+            is_completed: true,
+          } as Progress,
+        ];
+      });
+    } catch (error) {
+      const msg =
+        error instanceof Error ? error.message : 'Could not mark lesson complete';
+      setCompleteError(msg);
+      console.error('Error marking lesson complete:', error);
+    }
+  };
+
   const handleLessonEnded = async () => {
     await handleLessonComplete();
     if (nextLesson) {
@@ -123,133 +177,73 @@ export default function CoursePlayerPage(_props: CoursePlayerPageProps) {
     }
   };
 
+  const handleLessonSelect = (lesson: Lesson) => {
+    setCurrentLesson(lesson);
+    const url = new URL(window.location.href);
+    url.searchParams.set('lesson', lesson.id);
+    window.history.replaceState(null, '', url.toString());
+  };
+
   if (authLoading || loading) {
-    return (
-      <div className="min-h-screen bg-background">
-        <Header />
-        <main className="container mx-auto max-w-screen-2xl px-4 py-12">
-          <Skeleton className="w-full h-96" />
-        </main>
-      </div>
-    );
+    return <CourseViewerSkeleton mode="student" />;
   }
 
   if (!course || !currentLesson) {
     return (
-      <div className="min-h-screen bg-background">
-        <Header />
-        <main className="container mx-auto max-w-screen-2xl px-4 py-12">
-          <Card className="p-6">Course not found</Card>
-        </main>
+      <div className="min-h-screen bg-background flex items-center justify-center p-8">
+        <p className="text-on-surface-variant">Course not found</p>
       </div>
     );
   }
 
-  const totalLessons =
-    course.sections?.reduce((sum, s) => sum + (s.lessons?.length || 0), 0) || 0;
-  const completedLessons = progress.filter((p) => p.is_completed).length;
-
   return (
-    <div className="min-h-screen bg-background">
-      <Header />
-
-      <main className="flex h-[calc(100vh-56px)]">
-        <div className="flex flex-1 flex-col bg-black">
-          <div className="flex flex-1 items-center justify-center bg-black">
-            {currentLesson.has_video ? (
-              <VideoPlayer
-                courseId={courseId}
-                lessonId={currentLesson.id}
-                title={currentLesson.title}
-                embedPath={`/student/courses/${courseId}/lessons/${currentLesson.id}/embed`}
-                watchPath={`/student/courses/${courseId}/lessons/${currentLesson.id}/watch`}
-                resumePath={`/student/courses/${courseId}/lessons/${currentLesson.id}/resume-position`}
-                onEnded={handleLessonEnded}
-                nextLessonTitle={nextLesson?.title ?? null}
-              />
-            ) : (
-              <div className="text-center text-white">
-                <p>No video for this lesson yet</p>
-              </div>
-            )}
+    <CourseViewerShell
+      course={course}
+      courseId={courseId}
+      currentLesson={currentLesson}
+      currentSection={currentSection}
+      onLessonSelect={handleLessonSelect}
+      mode="student"
+      backHref="/dashboard"
+      backLabel="Back to dashboard"
+      progress={progress}
+      onMarkComplete={() => void handleLessonComplete()}
+      completeError={completeError}
+      playbackSeconds={playbackSeconds}
+      onQuizPassed={() => void handleLessonComplete()}
+      enrollmentId={enrollment?.id}
+      realtimeToken={realtimeToken}
+      onChapterSeek={(_lesson, startSeconds) => setSeekToSeconds(startSeconds)}
+      noteCaptureTimestamp={noteCaptureTimestamp}
+      onNoteCaptureConsumed={() => setNoteCaptureTimestamp(null)}
+      onNotesSeek={(seconds) => setSeekToSeconds(seconds)}
+      video={
+        currentLesson.has_video ? (
+          <VideoPlayer
+            courseId={courseId}
+            lessonId={currentLesson.id}
+            title={currentLesson.title}
+            variant="stitch"
+            embedPath={`/student/courses/${courseId}/lessons/${currentLesson.id}/embed`}
+            watchPath={`/student/courses/${courseId}/lessons/${currentLesson.id}/watch`}
+            resumePath={`/student/courses/${courseId}/lessons/${currentLesson.id}/resume-position`}
+            onEnded={() => void handleLessonEnded()}
+            nextLessonTitle={nextLesson?.title ?? null}
+            chapters={currentLesson.chapters ?? []}
+            seekToSeconds={seekToSeconds}
+            onSeekApplied={() => setSeekToSeconds(null)}
+            onTimeUpdate={(t) => setPlaybackSeconds(t)}
+            onAddNote={(timestamp) => setNoteCaptureTimestamp(timestamp)}
+          />
+        ) : (
+          <div className="flex h-full items-center justify-center text-on-surface-variant">
+            No video for this lesson yet
           </div>
-
-          <div className="border-t border-border bg-card p-6">
-            <div className="space-y-4">
-              <div>
-                <h2 className="mb-2 text-2xl font-bold">{currentLesson.title}</h2>
-                <p className="text-muted-foreground">{currentLesson.description}</p>
-              </div>
-
-              <div className="flex items-center gap-4">
-                <Button
-                  onClick={handleLessonComplete}
-                  className="bg-green-600 hover:bg-green-700"
-                  data-testid="mark-complete-button"
-                >
-                  {isLessonCompleted(currentLesson.id) ? '✓ Completed' : 'Mark as Complete'}
-                </Button>
-                <div className="text-sm text-muted-foreground">
-                  {completedLessons} of {totalLessons} lessons completed
-                </div>
-              </div>
-
-              <LessonEngagement courseId={courseId} lessonId={currentLesson.id} />
-            </div>
-          </div>
-        </div>
-
-        <div className="w-80 overflow-y-auto border-l border-border bg-card">
-          <div className="sticky top-0 space-y-2 border-b border-border bg-card p-4">
-            <h3 className="text-lg font-bold">{course.title}</h3>
-            <div className="text-sm text-muted-foreground">
-              {completedLessons} / {totalLessons} lessons
-            </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-              <div
-                className="h-full bg-green-600 transition-all"
-                style={{
-                  width: `${totalLessons ? (completedLessons / totalLessons) * 100 : 0}%`,
-                }}
-              />
-            </div>
-          </div>
-
-          <div className="space-y-4 p-4">
-            {course.sections?.map((section: Section) => (
-              <div key={section.id}>
-                {(course.sections?.length ?? 0) > 1 && (
-                  <h4 className="mb-3 px-2 text-sm font-semibold">{section.title}</h4>
-                )}
-                <div className="space-y-2">
-                  {section.lessons?.map((lesson: Lesson) => (
-                    <button
-                      key={lesson.id}
-                      type="button"
-                      onClick={() => setCurrentLesson(lesson)}
-                      data-testid={`lesson-item-${lesson.id}`}
-                      className={`w-full rounded-lg p-2 text-left text-sm transition-colors ${
-                        currentLesson.id === lesson.id
-                          ? 'bg-blue-600 text-white'
-                          : 'hover:bg-muted'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2">
-                        {isLessonCompleted(lesson.id) ? (
-                          <CheckCircle2 className="h-4 w-4 shrink-0 text-green-600" />
-                        ) : (
-                          <Circle className="h-4 w-4 shrink-0 text-muted-foreground" />
-                        )}
-                        <span className="flex-1 truncate">{lesson.title}</span>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </main>
-    </div>
+        )
+      }
+      footer={
+        <LessonEngagement courseId={courseId} lessonId={currentLesson.id} />
+      }
+    />
   );
 }

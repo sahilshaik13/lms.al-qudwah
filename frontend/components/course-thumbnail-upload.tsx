@@ -1,9 +1,11 @@
 'use client';
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ImagePlus, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { normalizeThumbnailUrl } from '@/lib/thumbnail-url';
+import { MAX_THUMBNAIL_MB, validateThumbnailFile } from '@/lib/thumbnail-validation';
 
 interface CourseThumbnailUploadProps {
   thumbnailUrl?: string | null;
@@ -25,6 +27,7 @@ export function CourseThumbnailUpload({
   disabled = false,
 }: CourseThumbnailUploadProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const [validationError, setValidationError] = useState<string | null>(null);
 
   const pendingPreview = useMemo(
     () => (pendingFile ? URL.createObjectURL(pendingFile) : null),
@@ -37,14 +40,32 @@ export function CourseThumbnailUpload({
     };
   }, [pendingPreview]);
 
-  const displayUrl = pendingPreview || thumbnailUrl || fallbackThumbnailUrl || null;
+  const displayUrl =
+    pendingPreview ||
+    normalizeThumbnailUrl(thumbnailUrl) ||
+    normalizeThumbnailUrl(fallbackThumbnailUrl) ||
+    null;
   const isFallback =
     !pendingPreview && !thumbnailUrl && Boolean(fallbackThumbnailUrl) && displayUrl === fallbackThumbnailUrl;
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0] ?? null;
-    onPendingFileChange(file);
     event.target.value = '';
+
+    if (!file) {
+      setValidationError(null);
+      onPendingFileChange(null);
+      return;
+    }
+
+    const error = validateThumbnailFile(file);
+    if (error) {
+      setValidationError(error);
+      return;
+    }
+
+    setValidationError(null);
+    onPendingFileChange(file);
   };
 
   return (
@@ -103,11 +124,17 @@ export function CourseThumbnailUpload({
               Use video thumbnail
             </Button>
           )}
-          <p className="text-xs text-muted-foreground max-w-sm">
-            {isFallback
-              ? 'Using fallback video thumbnail. Upload an image to replace it.'
-              : 'Optional. JPEG, PNG, WebP, or GIF up to 5 MB.'}
-          </p>
+          {validationError ? (
+            <p className="text-xs text-destructive max-w-sm" role="alert">
+              {validationError}
+            </p>
+          ) : (
+            <p className="text-xs text-muted-foreground max-w-sm">
+              {isFallback
+                ? 'Using fallback video thumbnail. Upload an image to replace it.'
+                : `Optional. JPEG, PNG, WebP, or GIF — max ${MAX_THUMBNAIL_MB} MB.`}
+            </p>
+          )}
         </div>
       </div>
     </div>

@@ -9,10 +9,7 @@ import os
 import pytest
 import requests
 
-BASE_URL = os.environ.get(
-    "REACT_APP_BACKEND_URL",
-    "https://770a1a9f-bfc0-48d6-bff2-f0afe500d7df.preview.emergentagent.com",
-).rstrip("/")
+BASE_URL = os.environ.get("TEST_API_BASE_URL", "http://localhost:8000").rstrip("/")
 API = f"{BASE_URL}/api/v1"
 
 COURSE_ID = "8f301964-1493-4c24-9441-295018d291fa"
@@ -98,10 +95,12 @@ class TestPublicCourse:
             assert "is_preview" in l, f"Lesson missing is_preview: {l}"
             assert isinstance(l["is_preview"], bool)
 
-    def test_preview_embed_returns_404_for_non_preview(self, session):
-        # No auth required
-        r = requests.get(f"{API}/courses/public/{COURSE_ID}/lessons/{LESSON_ID}/preview-embed")
-        assert r.status_code == 404, f"Expected 404, got {r.status_code}: {r.text}"
+    def test_preview_embed_returns_200_for_preview_lesson(self, session):
+        # Seeded LESSON_ID is is_preview=true — public preview embed should succeed
+        r = session.get(f"{API}/courses/public/{COURSE_ID}/lessons/{LESSON_ID}/preview-embed")
+        assert r.status_code == 200, f"Expected 200, got {r.status_code}: {r.text}"
+        body = r.json()
+        assert "player_url" in body
 
 
 # ---------- Resume position + heartbeat ----------

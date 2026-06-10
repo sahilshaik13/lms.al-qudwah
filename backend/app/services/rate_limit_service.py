@@ -14,9 +14,11 @@ from app.core.redis_client import get_redis
 logger = logging.getLogger(__name__)
 
 AUTH_PATH_RE = re.compile(
-    r"^/api/v1/auth/(login|register|forgot-password|reset-password|send-phone-otp)(/|$)"
+    r"^/api/v1/auth/(login|register|forgot-password|reset-password)(/|$)"
 )
-WEBHOOK_PATH_RE = re.compile(r"^/api/v1/courses/admin/videos/webhook$")
+WEBHOOK_PATH_RE = re.compile(
+    r"^/api/v1/(courses/admin/videos/webhook|webhooks/stripe)$"
+)
 
 
 @dataclass(frozen=True)

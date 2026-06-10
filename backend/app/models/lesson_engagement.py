@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import BigInteger, Column, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 
@@ -33,6 +33,19 @@ class LessonComment(Base):
     user = relationship("User", foreign_keys=[user_id])
 
 
+class WatchEvent(Base):
+    """Per-heartbeat / skip events — replaces JSON-in-Storage analytics (P0)."""
+
+    __tablename__ = "watch_events"
+
+    id = Column(BigInteger, primary_key=True, autoincrement=True)
+    student_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    lesson_id = Column(UUID(as_uuid=True), ForeignKey("lessons.id", ondelete="CASCADE"), nullable=False)
+    position_sec = Column(Integer, nullable=False)
+    event_type = Column(String(20), nullable=False)  # heartbeat | skip_fwd | skip_bwd | drop
+    recorded_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+
 class LessonWatchBucket(Base):
     """5-second retention buckets — incremented on student watch heartbeats."""
 
@@ -55,6 +68,7 @@ class LessonWatchSession(Base):
     lesson_id = Column(UUID(as_uuid=True), ForeignKey("lessons.id", ondelete="CASCADE"), nullable=False)
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     last_position_seconds = Column(Integer, default=0)
+    last_reported_position = Column(Integer, default=0)
     total_watch_seconds = Column(Integer, default=0)
     updated_at = Column(
         DateTime(timezone=True),

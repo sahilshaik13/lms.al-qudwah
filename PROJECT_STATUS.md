@@ -8,15 +8,13 @@ truth for handoff.
 
 ---
 
-## How the app runs in this environment
-- **Backend** (FastAPI) is served by supervisor as `server:app` on **:8001** (shim
-  `backend/server.py` re-exports `app.main:app`). All routes are under `/api/v1/*`.
-  Connected to the **live** Supabase Postgres, Redis, and Bunny Stream.
-- **Frontend** (Next.js dev / Turbopack) on **:3000** (`yarn start` → `next dev`).
-- Browser calls same-origin `/api/v1/*`; the Emergent ingress routes `/api` → backend :8001.
-- External URL: `https://770a1a9f-bfc0-48d6-bff2-f0afe500d7df.preview.emergentagent.com`
-- Re-seed test accounts: `cd /app/backend && /root/.venv/bin/python scripts/setup_test_accounts.py`
-- Create the owner admin: `/root/.venv/bin/python /tmp/mkadmin.py` (already run).
+## How the app runs locally
+- **Backend** (FastAPI) on **:8000** — `uvicorn app.main:app` or `uvicorn server:app` from
+  `backend/` (shim re-exports `app.main:app`). All routes are under `/api/v1/*`.
+- **Frontend** (Next.js) on **:3000** — `npm run dev` in `frontend/`, or `.\run.ps1` from the
+  repo root to start both.
+- Next.js proxies `/api/v1/*` to the backend in local dev (see `frontend/next.config.mjs`).
+- Re-seed test accounts: `cd backend && python scripts/setup_test_accounts.py`
 
 ## Accounts
 | Role | Email | Password |
@@ -128,6 +126,6 @@ Start **Quizzes + Certificates** (P1 #9 + #10) — the biggest learning-value ga
 3. Frontend: quiz builder (admin), quiz player (student), certificate page with PDF download.
 
 ## Test artifacts
-- `/app/backend/tests/test_batch1_optimizations.py` (7 passed)
-- `/app/backend/tests/test_cookie_auth_and_progress.py` (10 passed)
-- `/app/test_reports/iteration_1.json`, `/app/test_reports/iteration_2.json`
+- `backend/tests/test_batch1_optimizations.py`
+- `backend/tests/test_cookie_auth_and_progress.py`
+- Set `TEST_API_BASE_URL=http://localhost:8000` when running integration tests against a live API.

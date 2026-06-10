@@ -1,25 +1,23 @@
 'use client';
 
 import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { AdminShell } from '@/components/lms/admin-shell';
+import { AdminKpiCard } from '@/components/lms/admin-kpi-card';
+import { MaterialIcon } from '@/components/lms/material-icon';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Header } from '@/components/header';
-import { Users, BookOpen, DollarSign } from 'lucide-react';
 import { useAdminAnalytics } from '@/hooks/use-admin-analytics';
 import { AnalyticsTimeseriesSection } from '@/components/analytics-timeseries-section';
 
 export default function AdminDashboardPage() {
   const router = useRouter();
   const { isAuthenticated, user, loading: authLoading } = useAuth();
-  const { analytics, loading, syncing, error } = useAdminAnalytics(user?.id);
+  const { analytics, loading, syncing, error, streamConnected } = useAdminAnalytics(user?.id);
 
   useEffect(() => {
     if (authLoading) return;
-
     if (!isAuthenticated || user?.role !== 'admin') {
       router.push('/auth/login');
     }
@@ -29,101 +27,114 @@ export default function AdminDashboardPage() {
 
   if (showSkeleton) {
     return (
-      <div className="min-h-screen bg-background">
-        <Header />
-        <main className="container mx-auto max-w-screen-2xl px-4 py-12">
-          <div className="space-y-6">
-            <Skeleton className="w-48 h-8" />
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {[...Array(3)].map((_, i) => (
-                <Skeleton key={i} className="h-40" />
-              ))}
-            </div>
-          </div>
-        </main>
-      </div>
+      <AdminShell pageTitle="Dashboard Overview" activeNav="/admin">
+        <Skeleton className="h-10 w-64 mb-8" />
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-grid">
+          {[...Array(3)].map((_, i) => (
+            <Skeleton key={i} className="h-40 rounded-xl" />
+          ))}
+        </div>
+      </AdminShell>
     );
   }
 
   return (
-    <div className="min-h-screen bg-background">
-      <Header />
+    <AdminShell pageTitle="Dashboard Overview" activeNav="/admin">
+      <div className="mb-stack-lg flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div>
+          <h2 className="font-text-3xl text-text-3xl text-on-surface">System Performance</h2>
+          <p className="font-text-sm text-text-sm text-on-surface-variant mt-1">
+            Real-time metrics and activity feed.
+            {streamConnected && (
+              <span className="ml-2 text-primary">Live stream</span>
+            )}
+            {!streamConnected && syncing && (
+              <span className="ml-2 text-primary">Updating...</span>
+            )}
+          </p>
+        </div>
+        <Link
+          href="/admin/analytics"
+          className="bg-primary text-on-primary font-text-base text-text-base font-semibold px-6 py-2 rounded-lg hover:bg-primary-fixed-dim transition-colors flex items-center gap-2"
+        >
+          <MaterialIcon name="monitoring" size={18} />
+          View Analytics
+        </Link>
+      </div>
 
-      <main className="container mx-auto max-w-screen-2xl px-4 py-12">
-        <div className="space-y-8">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="text-4xl font-bold tracking-tight">Admin Dashboard</h1>
-              {syncing && (
-                <span className="text-xs text-muted-foreground">Updating…</span>
-              )}
-            </div>
-            <p className="text-lg text-muted-foreground">
-              Manage your courses and view analytics.
-            </p>
-          </div>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-grid mb-stack-lg">
+        <AdminKpiCard
+          label="Total Courses"
+          value={String(analytics.total_courses)}
+          icon="menu_book"
+          tone="primary"
+          href="/admin/courses"
+        />
+        <AdminKpiCard
+          label="Total Students"
+          value={String(analytics.total_students)}
+          icon="school"
+          tone="secondary"
+          hint="Enrolled learners across all courses"
+        />
+        <AdminKpiCard
+          label="Total Revenue"
+          value={`$${analytics.total_revenue.toFixed(2)}`}
+          icon="payments"
+          tone="tertiary"
+          href="/admin/analytics"
+          hint="Lifetime platform revenue"
+        />
+      </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <Link href="/admin/courses">
-              <Card className="p-6 space-y-2 transition-shadow hover:shadow-md cursor-pointer">
-                <div className="flex items-center gap-2">
-                  <BookOpen className="w-5 h-5 text-blue-600" />
-                  <span className="text-sm font-medium text-muted-foreground">Total Courses</span>
-                </div>
-                <div className="text-3xl font-bold">{analytics.total_courses}</div>
-              </Card>
-            </Link>
-
-            <Card className="p-6 space-y-2">
-              <div className="flex items-center gap-2">
-                <Users className="w-5 h-5 text-cyan-600" />
-                <span className="text-sm font-medium text-muted-foreground">Total Students</span>
-              </div>
-              <div className="text-3xl font-bold">{analytics.total_students}</div>
-            </Card>
-
-            <Card className="p-6 space-y-2">
-              <div className="flex items-center gap-2">
-                <DollarSign className="w-5 h-5 text-green-600" />
-                <span className="text-sm font-medium text-muted-foreground">Total Revenue</span>
-              </div>
-              <div className="text-3xl font-bold">${analytics.total_revenue.toFixed(2)}</div>
-            </Card>
-          </div>
-
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-gutter-grid mb-stack-lg">
+        <div className="lg:col-span-2 bg-[#0F0F0F] border border-[#262626] rounded-xl p-padding-card min-h-[320px]">
           <AnalyticsTimeseriesSection
             scope={{ type: 'overall' }}
-            title="Overall analytics"
+            title="Enrollment Trends"
             compact
             showViewAllLink
             instructorId={user?.id}
           />
-
-          <div className="space-y-4">
-            <div className="flex gap-4">
-              <Button asChild className="bg-blue-600 hover:bg-blue-700">
-                <Link href="/admin/courses">Manage Courses</Link>
-              </Button>
-              <Button asChild variant="outline">
-                <Link href="/admin/create-course">Create New Course</Link>
-              </Button>
-            </div>
-          </div>
-
-          <Card className="p-6">
-            <div className="space-y-4">
-              <h2 className="text-xl font-bold">Getting Started</h2>
-              <ol className="space-y-2 text-sm text-muted-foreground list-decimal list-inside">
-                <li>Create courses in the &quot;Create New Course&quot; section</li>
-                <li>Add sections to organize your course content</li>
-                <li>Upload lesson videos with Bunny Stream</li>
-                <li>Publish your course to make it visible to students</li>
-                <li>Monitor student progress and revenue in the dashboard</li>
-              </ol>
-            </div>
-          </Card>
         </div>
-      </main>
-    </div>
+
+        <div className="bg-[#0F0F0F] border border-[#262626] rounded-xl p-padding-card flex flex-col">
+          <h3 className="font-text-xl text-text-xl font-semibold text-on-surface mb-6">Quick Actions</h3>
+          <div className="flex flex-col gap-3">
+            <Link
+              href="/admin/create-course"
+              className="flex items-center gap-3 p-3 rounded-lg border border-surface-variant hover:border-primary hover:bg-surface-container transition-colors"
+            >
+              <MaterialIcon name="add_circle" className="text-primary" size={22} />
+              <span className="font-text-base text-on-surface">Create New Course</span>
+            </Link>
+            <Link
+              href="/admin/courses"
+              className="flex items-center gap-3 p-3 rounded-lg border border-surface-variant hover:border-primary hover:bg-surface-container transition-colors"
+            >
+              <MaterialIcon name="edit_note" className="text-secondary" size={22} />
+              <span className="font-text-base text-on-surface">Manage Courses</span>
+            </Link>
+            <Link
+              href="/courses?preview=1"
+              className="flex items-center gap-3 p-3 rounded-lg border border-surface-variant hover:border-primary hover:bg-surface-container transition-colors"
+            >
+              <MaterialIcon name="visibility" className="text-tertiary" size={22} />
+              <span className="font-text-base text-on-surface">Preview Student Catalog</span>
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      <div className="bg-[#0F0F0F] border border-[#262626] rounded-xl p-padding-card">
+        <h3 className="font-text-xl text-text-xl font-semibold text-on-surface mb-4">Getting Started</h3>
+        <ol className="space-y-2 font-text-sm text-text-sm text-on-surface-variant list-decimal list-inside">
+          <li>Create courses in Create Course</li>
+          <li>Add sections and upload lesson videos</li>
+          <li>Publish courses to make them visible to students</li>
+          <li>Monitor progress and revenue in Analytics</li>
+        </ol>
+      </div>
+    </AdminShell>
   );
 }

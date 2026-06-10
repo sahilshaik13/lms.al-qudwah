@@ -1,0 +1,197 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useAuth } from '@/lib/auth-context';
+import type { CheckoutIntentResponse, Course } from '@/lib/types';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
+import {
+  CourseEnrollmentView,
+  CourseEnrollmentSkeleton,
+} from '@/components/lms/course-enrollment-view';
+import {
+  completeCheckout,
+  createCheckoutIntent,
+  createEnrollment,
+  getCourse,
+  getStudentEnrollments,
+} from '@/lib/data-api';
+import { isFreePrice } from '@/lib/price';
+import { invalidateEnrollmentsCache } from '@/lib/enrollments-supabase';
+
+interface CourseEnrollmentPanelProps {
+  courseId: string | null;
+  open: boolean;
+  onClose: () => void;
+  enrolledCourseIds: Set<string>;
+  onEnrolled?: (courseId: string) => void;
+}
+
+export function CourseEnrollmentPanel({
+  courseId,
+  open,
+  onClose,
+  enrolledCourseIds,
+  onEnrolled,
+}: CourseEnrollmentPanelProps) {
+  const router = useRouter();
+  const { isAuthenticated, user } = useAuth();
+  const [course, setCourse] = useState<Course | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [isEnrolled, setIsEnrolled] = useState(false);
+  const [checkingEnrollment, setCheckingEnrollment] = useState(false);
+  const [processing, setProcessing] = useState(false);
+  const [checkout, setCheckout] = useState<CheckoutIntentResponse | null>(null);
+
+  const checkEnrollment = useCallback(async () => {
+    if (!user || !courseId) return;
+
+    setCheckingEnrollment(true);
+    try {
+      if (enrolledCourseIds.has(courseId)) {
+        setIsEnrolled(true);
+        return;
+      }
+      const enrollments = await getStudentEnrollments();
+      setIsEnrolled(enrollments.some((e) => e.course_id === courseId));
+    } catch (err) {
+      console.error('[enrollment-panel] enrollment check error:', err);
+    } finally {
+      setCheckingEnrollment(false);
+    }
+  }, [user, courseId, enrolledCourseIds]);
+
+  useEffect(() => {
+    if (!open || !courseId) {
+      setCourse(null);
+      setError('');
+      setCheckout(null);
+      return;
+    }
+
+    setIsEnrolled(enrolledCourseIds.has(courseId));
+    setLoading(true);
+    setError('');
+
+    void getCourse(courseId)
+      .then((data) => setCourse(data))
+      .catch(() => setError('Failed to load course'))
+      .finally(() => setLoading(false));
+  }, [open, courseId, enrolledCourseIds]);
+
+  useEffect(() => {
+    if (open && isAuthenticated && user && courseId) {
+      void checkEnrollment();
+    }
+  }, [open, isAuthenticated, user, courseId, checkEnrollment]);
+
+  const finishEnrollment = useCallback(
+    (enrolledCourseId: string) => {
+      if (user?.id) {
+        invalidateEnrollmentsCache(user.id);
+      }
+      setIsEnrolled(true);
+      setCheckout(null);
+      onEnrolled?.(enrolledCourseId);
+      router.push(`/dashboard/course/${enrolledCourseId}`);
+    },
+    [onEnrolled, router, user?.id]
+  );
+
+  const handleEnroll = async (couponCode?: string) => {
+    if (!courseId) return;
+
+    if (!isAuthenticated) {
+      router.push(`/auth/signup?next=${encodeURIComponent(`/courses?enroll=${courseId}`)}`);
+      return;
+    }
+
+    if (!course || processing) return;
+
+    setProcessing(true);
+    setError('');
+    try {
+      if (isFreePrice(course.price)) {
+        await createEnrollment(course.id, couponCode);
+        finishEnrollment(course.id);
+        return;
+      }
+
+      const intent = await createCheckoutIntent(course.id, couponCode);
+      if (!intent.requires_payment) {
+        await createEnrollment(course.id, couponCode);
+        finishEnrollment(course.id);
+        return;
+      }
+
+      if (!intent.client_secret || !intent.payment_intent_id) {
+        setError('Could not start checkout. Please try again.');
+        return;
+      }
+
+      setCheckout(intent);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to enroll in course';
+      setError(msg);
+      console.error('[enrollment-panel] enroll error:', err);
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  const handlePaymentSuccess = async (paymentIntentId: string) => {
+    if (!course) return;
+
+    setProcessing(true);
+    setError('');
+    try {
+      await completeCheckout(paymentIntentId);
+      finishEnrollment(course.id);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Payment succeeded but enrollment failed';
+      setError(msg);
+      console.error('[enrollment-panel] complete checkout error:', err);
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  return (
+    <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
+      <SheetContent
+        side="right"
+        className="w-full max-w-none border-surface-variant bg-background p-0 sm:max-w-[min(96vw,80rem)] overflow-y-auto"
+      >
+        <SheetTitle className="sr-only">
+          {course?.title ? `Enroll in ${course.title}` : 'Course enrollment'}
+        </SheetTitle>
+        <div className="min-w-0 px-4 pb-8 pt-14 md:px-margin-page md:pb-10">
+          {loading ? (
+            <CourseEnrollmentSkeleton />
+          ) : !course || !courseId ? (
+            <Alert variant="destructive">
+              <AlertDescription>{error || 'Course not found'}</AlertDescription>
+            </Alert>
+          ) : (
+            <CourseEnrollmentView
+              course={course}
+              courseId={courseId}
+              isEnrolled={isEnrolled}
+              processing={processing}
+              checkingEnrollment={checkingEnrollment}
+              error={error}
+              checkout={checkout}
+              onEnroll={handleEnroll}
+              onCheckoutCancel={() => setCheckout(null)}
+              onPaymentSuccess={handlePaymentSuccess}
+              onPaymentError={setError}
+              initialAvailableCoupons={course.available_coupons}
+            />
+          )}
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}

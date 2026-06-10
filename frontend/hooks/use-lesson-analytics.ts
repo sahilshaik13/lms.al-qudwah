@@ -9,7 +9,7 @@ import {
   subscribeToAnalyticsRealtime,
 } from '@/lib/analytics-cache';
 import { useAuthReady } from '@/hooks/use-auth-ready';
-import { getStoredToken } from '@/lib/auth-session';
+import { useSupabaseRealtimeToken } from '@/hooks/use-supabase-realtime-token';
 import { formatApiError } from '@/lib/format-api-error';
 
 export function useLessonAnalytics(
@@ -18,6 +18,7 @@ export function useLessonAnalytics(
   instructorId?: string
 ) {
   const authReady = useAuthReady();
+  const realtimeToken = useSupabaseRealtimeToken();
   const [analytics, setAnalytics] = useState<LessonAnalytics | null>(null);
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -26,7 +27,7 @@ export function useLessonAnalytics(
 
   const refresh = useCallback(
     async (options?: { silent?: boolean }) => {
-      if (!courseId || !lessonId || !getStoredToken()) return;
+      if (!courseId || !lessonId || !authReady) return;
 
       const silent = options?.silent ?? false;
       if (silent) {
@@ -51,7 +52,7 @@ export function useLessonAnalytics(
         setSyncing(false);
       }
     },
-    [courseId, lessonId]
+    [authReady, courseId, lessonId]
   );
 
   useEffect(() => {
@@ -75,10 +76,9 @@ export function useLessonAnalytics(
 
     void refresh({ silent: Boolean(cached) });
 
-    const token = getStoredToken();
-    if (!token) return;
+    if (!realtimeToken) return;
 
-    const channel = subscribeToAnalyticsRealtime(token, () => {
+    const channel = subscribeToAnalyticsRealtime(realtimeToken, () => {
       void refresh({ silent: true });
     }, {
       instructorId,
@@ -94,7 +94,7 @@ export function useLessonAnalytics(
       channel?.unsubscribe();
       window.clearInterval(poll);
     };
-  }, [authReady, courseId, instructorId, lessonId, refresh]);
+  }, [authReady, courseId, instructorId, lessonId, realtimeToken, refresh]);
 
   return {
     analytics,

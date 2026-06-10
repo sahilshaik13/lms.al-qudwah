@@ -1,13 +1,14 @@
 import { ApiError } from "./auth-session";
 
-/** Bunny / video pipeline issues — not the LMS API being down. */
+/** Video pipeline issues — not the LMS API being down. */
 export function isVideoProviderError(err: unknown): boolean {
   if (!(err instanceof ApiError)) return false;
   const msg = err.message.toLowerCase();
   return (
-    msg.includes("bunny stream") ||
     msg.includes("video not found") ||
-    msg.includes("not found in bunny")
+    msg.includes("could not be processed") ||
+    msg.includes("video hosting") ||
+    msg.includes("caption upload failed")
   );
 }
 

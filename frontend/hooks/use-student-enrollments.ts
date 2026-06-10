@@ -7,37 +7,40 @@ import {
   readEnrollmentsCache,
   subscribeToEnrollments,
 } from '@/lib/enrollments-supabase';
-import { getStoredToken } from '@/lib/auth-session';
+import { useAuthReady } from '@/hooks/use-auth-ready';
+import { useSupabaseRealtimeToken } from '@/hooks/use-supabase-realtime-token';
 import { formatApiError } from '@/lib/format-api-error';
 
 export function useStudentEnrollments(userId: string | undefined) {
+  const authReady = useAuthReady();
+  const realtimeToken = useSupabaseRealtimeToken();
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [loading, setLoading] = useState(true);
   const [fromCache, setFromCache] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const refresh = useCallback(async () => {
-    if (!userId) return;
+  const refresh = useCallback(
+    async (options?: { silent?: boolean }) => {
+      if (!userId || !authReady) return;
 
-    // Cookie-based session check (sentinel present when authenticated).
-    const token = getStoredToken();
-    if (!token) {
-      setError('Not authenticated');
-      setLoading(false);
-      return;
-    }
+      const silent = options?.silent ?? false;
+      if (!silent) {
+        setLoading(true);
+      }
 
-    try {
-      const data = await loadStudentEnrollments(userId, token);
-      setEnrollments(data);
-      setFromCache(false);
-      setError(null);
-    } catch (err) {
-      setError(formatApiError(err, 'Failed to load enrollments'));
-    } finally {
-      setLoading(false);
-    }
-  }, [userId]);
+      try {
+        const data = await loadStudentEnrollments(userId, realtimeToken);
+        setEnrollments(data);
+        setFromCache(false);
+        setError(null);
+      } catch (err) {
+        setError(formatApiError(err, 'Failed to load enrollments'));
+      } finally {
+        setLoading(false);
+      }
+    },
+    [userId, authReady, realtimeToken]
+  );
 
   useEffect(() => {
     if (!userId) {
@@ -46,8 +49,15 @@ export function useStudentEnrollments(userId: string | undefined) {
       return;
     }
 
+    if (!authReady) {
+      return;
+    }
+
     const cached = readEnrollmentsCache(userId);
-    if (cached) {
+    const cacheHasCourseMeta = Boolean(
+      cached?.length && cached.every((e) => e.courses?.title)
+    );
+    if (cached && cacheHasCourseMeta) {
       setEnrollments(cached);
       setFromCache(true);
       setLoading(false);
@@ -55,16 +65,18 @@ export function useStudentEnrollments(userId: string | undefined) {
       setLoading(true);
     }
 
-    refresh();
+    void refresh({ silent: Boolean(cached && cacheHasCourseMeta) });
 
-    const token = getStoredToken();
-    if (!token) return;
+    if (!realtimeToken) return;
 
-    const channel = subscribeToEnrollments(userId, token, refresh);
+    const channel = subscribeToEnrollments(userId, realtimeToken, () => {
+      void refresh({ silent: true });
+    });
+
     return () => {
       channel?.unsubscribe();
     };
-  }, [userId, refresh]);
+  }, [userId, authReady, realtimeToken, refresh]);
 
   return { enrollments, loading, fromCache, error, refresh };
 }

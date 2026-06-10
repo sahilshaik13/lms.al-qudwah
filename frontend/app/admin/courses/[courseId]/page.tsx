@@ -4,12 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
-import { Header } from '@/components/header';
+import { AdminShell } from '@/components/lms/admin-shell';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import {
   AlertDialog,
@@ -24,12 +20,24 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
+import { CourseCreationStepper } from '@/components/lms/create-course/course-creation-stepper';
 import {
-  CourseVideoEditor,
-  courseToContentDraft,
-  validateContentDraft,
-} from '@/components/course-video-editor';
-import type { CourseContentDraft } from '@/components/course-video-editor';
+  StepDetails,
+  StepDetailsHeader,
+  type EnrollmentType,
+} from '@/components/lms/create-course/step-details';
+import { StepCurriculum } from '@/components/lms/create-course/step-curriculum';
+import { StepReview } from '@/components/lms/create-course/step-review';
+import {
+  courseToCurriculumDraft,
+  curriculumToSyncPayload,
+  emptyCurriculumDraft,
+  validateCurriculumDraft,
+  validateCurriculumExtrasSaved,
+  mergeCurriculumFromCourse,
+  type CourseCurriculumDraft,
+  type CurriculumSaveError,
+} from '@/lib/curriculum-draft';
 import {
   getAdminCourse,
   updateCourse,
@@ -46,9 +54,11 @@ import {
   invalidatePublicCoursesCache,
 } from '@/lib/courses-supabase';
 import { invalidateAdminAnalyticsCache } from '@/lib/admin-analytics-cache';
+import { invalidateArchivesCache } from '@/lib/archives-cache';
 import { Course } from '@/lib/types';
-import { CourseThumbnailUpload } from '@/components/course-thumbnail-upload';
 import { formatPriceForInput, parsePriceForApi } from '@/lib/price';
+import { validateThumbnailFile } from '@/lib/thumbnail-validation';
+import { useSupabaseRealtimeToken } from '@/hooks/use-supabase-realtime-token';
 
 interface PageProps {
   params: Promise<{ courseId: string }>;
@@ -61,13 +71,20 @@ export default function AdminCourseEditPage(_props: PageProps) {
   const [course, setCourse] = useState<Course | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [curriculumSaveErrors, setCurriculumSaveErrors] = useState<CurriculumSaveError[]>(
+    []
+  );
   const [success, setSuccess] = useState('');
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
   const [pendingThumbnailFile, setPendingThumbnailFile] = useState<File | null>(null);
-  const [content, setContent] = useState<CourseContentDraft | null>(null);
+  const [curriculum, setCurriculum] = useState<CourseCurriculumDraft>(emptyCurriculumDraft());
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [category, setCategory] = useState('');
+  const [level, setLevel] = useState('');
+  const [enrollmentType, setEnrollmentType] = useState<EnrollmentType>('free');
 
   const [savingDetails, setSavingDetails] = useState(false);
   const [uploadingThumbnail, setUploadingThumbnail] = useState(false);
@@ -77,41 +94,34 @@ export default function AdminCourseEditPage(_props: PageProps) {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const deletedRef = useRef(false);
   const uploadInProgressRef = useRef(false);
+  const realtimeToken = useSupabaseRealtimeToken();
 
   const applyCourse = useCallback((data: Course, options?: { preserveContent?: boolean }) => {
     setCourse(data);
     setTitle(data.title);
     setDescription(data.description ?? '');
     setPrice(formatPriceForInput(data.price));
-    setContent((prev) => {
-      const serverDraft = courseToContentDraft(data);
-      if (!options?.preserveContent || !prev) {
+    setCategory((data as { category?: string }).category ?? '');
+    setLevel((data as { level?: string }).level ?? '');
+    const priceInput = formatPriceForInput(data.price);
+    const parsed = priceInput ? parsePriceForApi(priceInput) : null;
+    setEnrollmentType(parsed != null && Number(parsed) > 0 ? 'paid' : 'free');
+    setCurriculum((prev) => {
+      const serverDraft = courseToCurriculumDraft(data);
+      if (!options?.preserveContent) {
         return serverDraft;
       }
-
-      const hasActiveUpload = prev.lessons.some((lesson) =>
-        ['preparing', 'uploading', 'uploaded', 'processing'].includes(
-          lesson.video_status ?? 'pending_upload'
+      const hasActiveUpload = prev.modules.some((m) =>
+        m.lessons.some((lesson) =>
+          ['preparing', 'uploading', 'uploaded', 'processing'].includes(
+            lesson.video_status ?? 'pending_upload'
+          )
         )
       );
       if (hasActiveUpload || uploadInProgressRef.current) {
         return prev;
       }
-
-      return {
-        ...serverDraft,
-        lessons: serverDraft.lessons.map((serverLesson, index) => {
-          const localLesson = prev.lessons[index];
-          if (!localLesson?.video_asset_id) {
-            return serverLesson;
-          }
-          return {
-            ...serverLesson,
-            ...localLesson,
-            id: serverLesson.id ?? localLesson.id,
-          };
-        }),
-      };
+      return serverDraft;
     });
     setPendingThumbnailFile(null);
   }, []);
@@ -146,14 +156,9 @@ export default function AdminCourseEditPage(_props: PageProps) {
   }, [authLoading, isAuthenticated, user, loadCourse, router, courseId]);
 
   useEffect(() => {
-    if (!user || user.role !== 'admin') return;
+    if (!user || user.role !== 'admin' || !courseId || !realtimeToken) return;
 
-    const token = localStorage.getItem('token');
-    if (!token) return;
-
-    if (!token || !courseId) return;
-
-    const channel = subscribeToCourseDetail(courseId, token, () => {
+    const channel = subscribeToCourseDetail(courseId, realtimeToken, () => {
       if (deletedRef.current || uploadInProgressRef.current) return;
       loadCourse().catch(() => undefined);
     });
@@ -161,79 +166,103 @@ export default function AdminCourseEditPage(_props: PageProps) {
     return () => {
       channel?.unsubscribe();
     };
-  }, [user, courseId, loadCourse]);
+  }, [user, courseId, loadCourse, realtimeToken]);
 
-  const handleSaveDetails = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleThumbnailFileChange = async (file: File | null) => {
+    if (!file) {
+      setPendingThumbnailFile(null);
+      return;
+    }
+
+    const thumbError = validateThumbnailFile(file);
+    if (thumbError) {
+      setError(thumbError);
+      setPendingThumbnailFile(null);
+      return;
+    }
+
+    setPendingThumbnailFile(file);
     if (!course) return;
 
-    setSavingDetails(true);
+    setUploadingThumbnail(true);
     setError('');
     setSuccess('');
     try {
-      let latest = course;
-      const parsedPrice = parsePriceForApi(price);
-
-      if (pendingThumbnailFile) {
-        latest = await uploadCourseThumbnail(course.id, pendingThumbnailFile);
-        setPendingThumbnailFile(null);
-      }
-
-      const updated = await updateCourse(course.id, {
-        title: title.trim(),
-        description: description.trim() || undefined,
-        price: parsedPrice,
-      });
-      applyCourse({ ...latest, ...updated });
-      setSuccess('Course details saved');
+      const updated = await uploadCourseThumbnail(course.id, file);
+      applyCourse(updated);
+      invalidateAdminCoursesCache(course.instructor_id);
+      invalidatePublicCoursesCache();
+      setSuccess('Thumbnail uploaded');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save course details');
+      setError(err instanceof Error ? err.message : 'Failed to upload thumbnail');
+      setPendingThumbnailFile(null);
     } finally {
-      setSavingDetails(false);
+      setUploadingThumbnail(false);
     }
   };
 
-  const handleSaveContent = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!course || !content) return;
+  const handleSaveCurriculum = async () => {
+    if (!course) return;
 
-    const contentError = validateContentDraft(content);
+    const contentError = validateCurriculumDraft(curriculum);
     if (contentError) {
+      setCurriculumSaveErrors([]);
       setError(contentError);
-      return;
+      return false;
+    }
+
+    const extras = validateCurriculumExtrasSaved(curriculum, { requireCourseIds: true });
+    if (!extras.ok) {
+      setCurriculumSaveErrors(extras.errors);
+      setError(extras.summary ?? 'Save all lesson extras before continuing.');
+      return false;
     }
 
     setSavingContent(true);
     setError('');
     setSuccess('');
+    setCurriculumSaveErrors([]);
     try {
-      const filledLessons = content.lessons
-        .filter((l) => l.video_asset_id)
-        .map((lesson, index) => ({
-          id: lesson.id,
-          title: lesson.title.trim() || undefined,
-          video_asset_id: lesson.video_asset_id,
-          video_status: lesson.video_status,
-          video_duration_seconds: lesson.video_duration_seconds,
-          video_max_height: lesson.video_max_height,
-          description: lesson.description?.trim() || undefined,
-          order_index: index,
-        }));
-
-      const updated = await syncCourseContent(course.id, {
-        video_mode: content.video_mode,
-        lessons: filledLessons,
-      });
+      const updated = await syncCourseContent(course.id, curriculumToSyncPayload(curriculum));
       applyCourse(updated);
-      setSuccess(
-        content.video_mode === 'playlist'
-          ? 'Playlist saved — you can keep adding videos anytime'
-          : 'Video saved'
-      );
+      setCurriculum(mergeCurriculumFromCourse(curriculum, updated));
+      invalidateAdminCoursesCache(course.instructor_id);
+      invalidatePublicCoursesCache();
+      setSuccess('Modules and lessons saved');
+      return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save videos');
+      setError(err instanceof Error ? err.message : 'Failed to save curriculum');
+      return false;
     } finally {
       setSavingContent(false);
+    }
+  };
+
+  const handleSaveDetailsStep = async () => {
+    if (!course || !title.trim()) {
+      setError('Course title is required');
+      return false;
+    }
+    setSavingDetails(true);
+    setError('');
+    try {
+      const updated = await updateCourse(course.id, {
+        title: title.trim(),
+        description: description.trim() || undefined,
+        price: parsePriceForApi(enrollmentType === 'paid' ? price : ''),
+        category: category || undefined,
+        level: level || undefined,
+        video_mode: 'module',
+      });
+      applyCourse(updated);
+      invalidateAdminCoursesCache(course.instructor_id);
+      invalidatePublicCoursesCache();
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save details');
+      return false;
+    } finally {
+      setSavingDetails(false);
     }
   };
 
@@ -244,8 +273,9 @@ export default function AdminCourseEditPage(_props: PageProps) {
     setSuccess('');
     try {
       await publishCourse(course.id);
-      await loadCourse();
-      setSuccess('Course published — visible in the catalog');
+      invalidateAdminCoursesCache(course.instructor_id);
+      invalidatePublicCoursesCache();
+      router.push('/courses');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to publish course');
     } finally {
@@ -280,6 +310,7 @@ export default function AdminCourseEditPage(_props: PageProps) {
       invalidateAdminCoursesCache(course.instructor_id);
       invalidatePublicCoursesCache();
       invalidateAdminAnalyticsCache(course.instructor_id);
+      invalidateArchivesCache({ listType: 'course' });
       setDeleteDialogOpen(false);
       router.replace('/admin/courses');
     } catch (err) {
@@ -290,210 +321,204 @@ export default function AdminCourseEditPage(_props: PageProps) {
 
   if (authLoading || loading) {
     return (
-      <div className="min-h-screen bg-background">
-        <Header />
-        <main className="container mx-auto max-w-4xl px-4 py-12">
+      <AdminShell pageTitle="Edit Course" activeNav="/admin/courses">
+        <div className="max-w-4xl mx-auto">
           <Skeleton className="h-10 w-64" />
-        </main>
-      </div>
+        </div>
+      </AdminShell>
     );
   }
 
-  if (!course || !content) {
+  if (!course) {
     return (
-      <div className="min-h-screen bg-background">
-        <Header />
-        <main className="container mx-auto px-4 py-12">
-          <Card className="space-y-4 p-6">
-            <p>Course not found.</p>
-            <Button asChild variant="outline">
-              <Link href="/admin/courses">Back to Manage Courses</Link>
-            </Button>
-          </Card>
-        </main>
-      </div>
+      <AdminShell pageTitle="Edit Course" activeNav="/admin/courses">
+        <div className="max-w-4xl mx-auto bg-[#0F0F0F] border border-[#262626] rounded-xl p-padding-card space-y-4">
+          <p className="text-on-surface">Course not found.</p>
+          <Button asChild variant="outline">
+            <Link href="/admin/courses">Back to Manage Courses</Link>
+          </Button>
+        </div>
+      </AdminShell>
     );
   }
 
-  const hasVideos = content.lessons.some((l) => l.title.trim() && l.video_asset_id);
-  const hasProcessingVideos = content.lessons.some(
-    (l) =>
-      l.video_asset_id &&
-      l.video_status &&
-      !['ready', 'pending_upload'].includes(l.video_status)
+  const hasVideos = curriculum.modules.some((m) =>
+    m.lessons.some((l) => l.video_asset_id)
+  );
+  const hasProcessingVideos = curriculum.modules.some((m) =>
+    m.lessons.some(
+      (l) =>
+        l.video_asset_id &&
+        l.video_status &&
+        !['ready', 'pending_upload'].includes(l.video_status)
+    )
   );
 
   return (
-    <div className="min-h-screen bg-background">
-      <Header />
-      <main className="container mx-auto max-w-4xl space-y-8 px-4 py-12">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-3xl font-bold">{course.title}</h1>
-              <Badge variant={course.status === 'published' ? 'default' : 'secondary'}>
-                {course.status}
-              </Badge>
-              <Badge variant="outline">{course.video_mode ?? content.video_mode}</Badge>
-            </div>
-            <p className="text-muted-foreground">
-              Edit course details, switch between single video and playlist, publish, or delete.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" asChild>
-              <Link href="/admin/courses">Back</Link>
-            </Button>
-            {course.status !== 'published' ? (
-              <Button
-                className="bg-green-600 hover:bg-green-700"
-                onClick={handlePublish}
-                disabled={savingStatus || !hasVideos || hasProcessingVideos}
-              >
-                Publish
-              </Button>
-            ) : (
-              <Button variant="secondary" onClick={handleUnpublish} disabled={savingStatus}>
-                Unpublish
-              </Button>
-            )}
-            <AlertDialog
-              open={deleteDialogOpen}
-              onOpenChange={(open) => {
-                if (!deleting) setDeleteDialogOpen(open);
-              }}
+    <AdminShell pageTitle={`Edit: ${course.title}`} activeNav="/admin/courses">
+      <div className="max-w-4xl mx-auto relative pb-stack-lg">
+        <div className="cinematic-glow" />
+        <StepDetailsHeader mode="edit" />
+        <CourseCreationStepper current={step} variant="hero" />
+
+        <div className="flex flex-wrap items-center gap-2 mb-4">
+          <Badge variant={course.status === 'published' ? 'default' : 'secondary'}>
+            {course.status}
+          </Badge>
+          {course.status !== 'published' ? (
+            <Button
+              size="sm"
+              className="bg-green-600 hover:bg-green-700"
+              onClick={() => void handlePublish()}
+              disabled={savingStatus || !hasVideos || hasProcessingVideos}
+              loading={savingStatus}
+              loadingText="Publishing…"
             >
-              <AlertDialogTrigger asChild>
-                <Button variant="destructive">Delete</Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Delete this course?</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    This will permanently delete <strong>{course.title}</strong> and all of its
-                    videos. This action cannot be undone.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
-                  <AlertDialogAction
-                    className="bg-destructive text-white hover:bg-destructive/90"
-                    disabled={deleting}
-                    onClick={(event) => {
-                      event.preventDefault();
-                      void handleDelete();
-                    }}
-                  >
-                    {deleting ? 'Deleting...' : 'Delete course'}
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-          </div>
+              Publish
+            </Button>
+          ) : (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => void handleUnpublish()}
+              disabled={savingStatus}
+              loading={savingStatus}
+              loadingText="Unpublishing…"
+            >
+              Unpublish
+            </Button>
+          )}
+          <Button size="sm" variant="outline" asChild>
+            <Link href={`/admin/courses/${courseId}/students`}>
+              Students
+            </Link>
+          </Button>
+          <Button size="sm" variant="outline" asChild>
+            <Link href={`/admin/courses/${courseId}/announcements`}>
+              Announcements
+            </Link>
+          </Button>
+          <AlertDialog
+            open={deleteDialogOpen}
+            onOpenChange={(open) => {
+              if (!deleting) setDeleteDialogOpen(open);
+            }}
+          >
+            <AlertDialogTrigger asChild>
+              <Button size="sm" variant="destructive">Delete</Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Delete this course?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  <strong>{course.title}</strong> will be archived (full snapshot saved for admin
+                  review) then removed from the catalog.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  className="bg-destructive text-white hover:bg-destructive/90"
+                  disabled={deleting}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    void handleDelete();
+                  }}
+                >
+                  {deleting ? 'Deleting...' : 'Delete course'}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </div>
 
         {success && (
-          <Alert>
+          <Alert className="mb-4">
             <AlertDescription>{success}</AlertDescription>
           </Alert>
         )}
-        {error && (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
+
+        {step === 1 && (
+          <StepDetails
+            title={title}
+            description={description}
+            category={category}
+            level={level}
+            enrollmentType={enrollmentType}
+            price={price}
+            onTitleChange={setTitle}
+            onDescriptionChange={setDescription}
+            onCategoryChange={setCategory}
+            onLevelChange={setLevel}
+            onEnrollmentTypeChange={(t) => {
+              setEnrollmentType(t);
+              if (t === 'free') setPrice('');
+            }}
+            onPriceChange={setPrice}
+            onCancel={() => router.push('/admin/courses')}
+            onNext={async () => {
+              const ok = await handleSaveDetailsStep();
+              if (ok) {
+                setError('');
+                setStep(2);
+              }
+            }}
+            error={error}
+            loading={savingDetails}
+          />
         )}
 
-        <Card className="space-y-4 p-6">
-          <h2 className="text-xl font-semibold">Course details</h2>
-          <form onSubmit={handleSaveDetails} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="title">Title *</Label>
-              <Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} required />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="description">Description</Label>
-              <Textarea
-                id="description"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                rows={3}
-              />
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="price">Price (USD)</Label>
-                <Input
-                  id="price"
-                  type="text"
-                  inputMode="decimal"
-                  placeholder="Leave empty for free"
-                  value={price}
-                  onChange={(e) => setPrice(e.target.value)}
-                />
-                <p className="text-xs text-muted-foreground">
-                  Enter amount like 20.00, or leave blank for a free course.
-                </p>
-              </div>
-            </div>
-
-            <CourseThumbnailUpload
-              thumbnailUrl={course.thumbnail_url}
-              pendingFile={pendingThumbnailFile}
-              onPendingFileChange={setPendingThumbnailFile}
-              uploading={uploadingThumbnail}
-              disabled={savingDetails}
-            />
-
-            <Button type="submit" disabled={savingDetails || uploadingThumbnail}>
-              {savingDetails ? 'Saving...' : 'Save details'}
-            </Button>
-          </form>
-        </Card>
-
-        <form onSubmit={handleSaveContent} className="space-y-4">
-          <CourseVideoEditor
-            value={content}
-            onChange={setContent}
-            courseId={course.id}
-            disabled={savingContent}
-            uploading={savingContent}
-            onUploadingChange={(active) => {
-              uploadInProgressRef.current = active;
+        {step === 2 && (
+          <StepCurriculum
+            curriculum={curriculum}
+            onCurriculumChange={(next) => {
+              setCurriculum(next);
+              setCurriculumSaveErrors([]);
             }}
-            onPersisted={() => {
-              if (!courseId) return;
-              getAdminCourse(courseId)
-                .then((data) => applyCourse(data, { preserveContent: true }))
-                .catch(() => undefined);
+            courseId={course.id}
+            thumbnailFile={pendingThumbnailFile}
+            thumbnailUrl={course.thumbnail_url}
+            onThumbnailChange={handleThumbnailFileChange}
+            disabled={savingContent || uploadingThumbnail}
+            loading={savingContent}
+            error={error}
+            saveErrors={curriculumSaveErrors}
+            onBack={() => {
+              setError('');
+              setCurriculumSaveErrors([]);
+              setStep(1);
+            }}
+            onNext={async () => {
+              const ok = await handleSaveCurriculum();
+              if (ok) setStep(3);
             }}
           />
-          <Button
-            type="submit"
-            className="bg-blue-600 hover:bg-blue-700"
-            disabled={savingContent}
-          >
-            {savingContent ? 'Saving videos...' : 'Save videos'}
-          </Button>
-        </form>
+        )}
 
-        <Card className="space-y-4 p-6">
-          <h2 className="text-xl font-semibold">Saved videos</h2>
-          {!course.sections?.some((s) => s.lessons?.length) ? (
-            <p className="text-sm text-muted-foreground">No videos saved yet.</p>
-          ) : (
-            <ul className="space-y-1 text-sm text-muted-foreground">
-              {course.sections
-                .flatMap((section) => section.lessons ?? [])
-                .map((lesson, index) => (
-                  <li key={lesson.id}>
-                    {index + 1}. {lesson.title}
-                    {lesson.video_asset_id ? ' — uploaded' : ''}
-                  </li>
-                ))}
-            </ul>
-          )}
-        </Card>
-      </main>
-    </div>
+        {step === 3 && (
+          <StepReview
+            title={title}
+            description={description}
+            category={category}
+            level={level}
+            price={price}
+            enrollmentType={enrollmentType}
+            thumbnailFile={pendingThumbnailFile}
+            thumbnailUrl={course.thumbnail_url}
+            curriculum={curriculum}
+            publishImmediately={course.status === 'published'}
+            onPublishImmediatelyChange={() => undefined}
+            error={error}
+            loading={savingStatus}
+            onBack={() => {
+              setError('');
+              setStep(2);
+            }}
+            onSubmit={() => router.push('/admin/courses')}
+            submitLabel="Save & finish"
+          />
+        )}
+      </div>
+    </AdminShell>
   );
 }

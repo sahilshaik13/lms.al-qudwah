@@ -2,6 +2,7 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
 let cachedClient: SupabaseClient | null = null;
 let cachedToken: string | null = null;
+let cachedAnonClient: SupabaseClient | null = null;
 
 export function isSupabaseConfigured(): boolean {
   return Boolean(
@@ -10,22 +11,15 @@ export function isSupabaseConfigured(): boolean {
   );
 }
 
-export function getSupabaseBrowserClient(accessToken: string | null): SupabaseClient | null {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !anonKey) return null;
+export function hasSupabaseJwt(accessToken: string | null | undefined): boolean {
+  return Boolean(accessToken && accessToken.includes('.'));
+}
 
-  // The access token is now an httpOnly cookie; JS no longer holds a real JWT
-  // (only a non-JWT session sentinel). Without a real token we cannot
-  // authenticate the browser client, so direct reads/realtime are disabled and
-  // callers fall back to the cookie-authenticated backend API.
-  if (!accessToken || !accessToken.includes('.')) return null;
+function createBrowserClient(accessToken: string | null): SupabaseClient {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 
-  if (cachedClient && cachedToken === accessToken) {
-    return cachedClient;
-  }
-
-  cachedClient = createClient(url, anonKey, {
+  const client = createClient(url, anonKey, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
@@ -37,9 +31,35 @@ export function getSupabaseBrowserClient(accessToken: string | null): SupabaseCl
   });
 
   if (accessToken) {
-    cachedClient.realtime.setAuth(accessToken);
+    client.realtime.setAuth(accessToken);
   }
 
+  return client;
+}
+
+/** Anon client for public catalog Realtime (published courses — no login required). */
+export function getSupabaseAnonClient(): SupabaseClient | null {
+  if (!isSupabaseConfigured()) return null;
+  if (!cachedAnonClient) {
+    cachedAnonClient = createBrowserClient(null);
+  }
+  return cachedAnonClient;
+}
+
+/** Authenticated client — pass JWT from GET /auth/realtime-token (cookie sessions). */
+export function getSupabaseBrowserClient(accessToken: string | null): SupabaseClient | null {
+  if (!isSupabaseConfigured()) return null;
+  if (!hasSupabaseJwt(accessToken)) return null;
+
+  if (cachedClient) {
+    if (cachedToken !== accessToken) {
+      cachedClient.realtime.setAuth(accessToken ?? '');
+      cachedToken = accessToken;
+    }
+    return cachedClient;
+  }
+
+  cachedClient = createBrowserClient(accessToken);
   cachedToken = accessToken;
   return cachedClient;
 }

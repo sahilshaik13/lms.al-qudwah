@@ -1,12 +1,7 @@
 import mimetypes
-import uuid
-from uuid import UUID
 
 from fastapi import HTTPException, status
 
-from app.core.supabase import get_supabase_admin
-
-COURSE_THUMBNAIL_BUCKET = "course-thumbnails"
 MAX_THUMBNAIL_BYTES = 5 * 1024 * 1024
 ALLOWED_CONTENT_TYPES = {
     "image/jpeg",
@@ -14,23 +9,59 @@ ALLOWED_CONTENT_TYPES = {
     "image/webp",
     "image/gif",
 }
+_CONTENT_TYPE_ALIASES = {
+    "image/jpg": "image/jpeg",
+    "image/pjpeg": "image/jpeg",
+    "image/x-png": "image/png",
+}
 
 
-def _extension_for(content_type: str, filename: str | None) -> str:
-    guessed = mimetypes.guess_extension(content_type or "") or ""
-    if guessed == ".jpe":
-        guessed = ".jpg"
-    if guessed:
-        return guessed.lstrip(".")
+def _sniff_image_content_type(file_bytes: bytes) -> str | None:
+    if file_bytes.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if file_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if file_bytes[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    if (
+        len(file_bytes) >= 12
+        and file_bytes[:4] == b"RIFF"
+        and file_bytes[8:12] == b"WEBP"
+    ):
+        return "image/webp"
+    return None
 
-    if filename and "." in filename:
-        return filename.rsplit(".", 1)[-1].lower()
 
-    return "jpg"
+def _normalize_content_type(
+    content_type: str,
+    filename: str | None,
+    file_bytes: bytes,
+) -> str:
+    normalized = _CONTENT_TYPE_ALIASES.get(
+        (content_type or "").split(";")[0].strip().lower(),
+        (content_type or "").split(";")[0].strip().lower(),
+    )
+    if normalized in ALLOWED_CONTENT_TYPES:
+        return normalized
+
+    sniffed = _sniff_image_content_type(file_bytes)
+    if sniffed:
+        return sniffed
+
+    if filename:
+        guessed, _ = mimetypes.guess_type(filename)
+        if guessed:
+            guessed = _CONTENT_TYPE_ALIASES.get(guessed, guessed)
+            if guessed in ALLOWED_CONTENT_TYPES:
+                return guessed
+
+    raise HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail="Thumbnail must be JPEG, PNG, WebP, or GIF",
+    )
 
 
-def upload_course_thumbnail(
-    course_id: UUID,
+def validate_thumbnail_bytes(
     file_bytes: bytes,
     content_type: str,
     filename: str | None = None,
@@ -40,29 +71,4 @@ def upload_course_thumbnail(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Thumbnail must be 5 MB or smaller",
         )
-
-    if content_type not in ALLOWED_CONTENT_TYPES:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Thumbnail must be JPEG, PNG, WebP, or GIF",
-        )
-
-    ext = _extension_for(content_type, filename)
-    object_path = f"{course_id}/{uuid.uuid4()}.{ext}"
-
-    supabase = get_supabase_admin()
-    bucket = supabase.storage.from_(COURSE_THUMBNAIL_BUCKET)
-
-    try:
-        bucket.upload(
-            object_path,
-            file_bytes,
-            file_options={"content-type": content_type, "upsert": "true"},
-        )
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Failed to upload thumbnail: {exc}",
-        ) from exc
-
-    return bucket.get_public_url(object_path)
+    return _normalize_content_type(content_type, filename, file_bytes)

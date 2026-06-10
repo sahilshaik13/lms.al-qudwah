@@ -9,11 +9,12 @@ import {
   subscribeToAnalyticsRealtime,
 } from '@/lib/analytics-cache';
 import { useAuthReady } from '@/hooks/use-auth-ready';
-import { getStoredToken } from '@/lib/auth-session';
+import { useSupabaseRealtimeToken } from '@/hooks/use-supabase-realtime-token';
 import { formatApiError } from '@/lib/format-api-error';
 
 export function useVideoAnalyticsList(instructorId: string | undefined) {
   const authReady = useAuthReady();
+  const realtimeToken = useSupabaseRealtimeToken();
   const [videos, setVideos] = useState<VideoAnalyticsSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -22,7 +23,7 @@ export function useVideoAnalyticsList(instructorId: string | undefined) {
 
   const refresh = useCallback(
     async (options?: { silent?: boolean }) => {
-      if (!instructorId || !getStoredToken()) return;
+      if (!instructorId || !authReady) return;
 
       const silent = options?.silent ?? false;
       if (silent) {
@@ -47,7 +48,7 @@ export function useVideoAnalyticsList(instructorId: string | undefined) {
         setSyncing(false);
       }
     },
-    [instructorId]
+    [authReady, instructorId]
   );
 
   useEffect(() => {
@@ -74,10 +75,9 @@ export function useVideoAnalyticsList(instructorId: string | undefined) {
 
     void refresh({ silent: Boolean(cached) });
 
-    const token = getStoredToken();
-    if (!token) return;
+    if (!realtimeToken) return;
 
-    const channel = subscribeToAnalyticsRealtime(token, () => {
+    const channel = subscribeToAnalyticsRealtime(realtimeToken, () => {
       void refresh({ silent: true });
     }, {
       instructorId,
@@ -92,7 +92,7 @@ export function useVideoAnalyticsList(instructorId: string | undefined) {
       channel?.unsubscribe();
       window.clearInterval(poll);
     };
-  }, [authReady, instructorId, refresh]);
+  }, [authReady, instructorId, realtimeToken, refresh]);
 
   return { videos, loading, syncing, fromCache, error, refresh };
 }

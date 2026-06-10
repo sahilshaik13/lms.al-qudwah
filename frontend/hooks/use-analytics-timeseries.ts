@@ -10,7 +10,8 @@ import {
   TimeseriesScope,
 } from '@/lib/analytics-cache';
 import { useAuthReady } from '@/hooks/use-auth-ready';
-import { ApiError, getStoredToken, isStoredTokenExpired } from '@/lib/auth-session';
+import { useSupabaseRealtimeToken } from '@/hooks/use-supabase-realtime-token';
+import { ApiError } from '@/lib/auth-session';
 import { formatApiError } from '@/lib/format-api-error';
 
 export function useAnalyticsTimeseries(
@@ -19,6 +20,7 @@ export function useAnalyticsTimeseries(
   instructorId?: string
 ) {
   const authReady = useAuthReady();
+  const realtimeToken = useSupabaseRealtimeToken();
   const [data, setData] = useState<TimeseriesResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -46,7 +48,12 @@ export function useAnalyticsTimeseries(
 
   const refresh = useCallback(
     async (options?: { silent?: boolean }) => {
-      if (!authReady || !getStoredToken()) return;
+      if (!authReady) {
+        if (!(options?.silent ?? false)) {
+          setLoading(false);
+        }
+        return;
+      }
       if (scopeType === 'course' && !courseId) return;
       if (scopeType === 'lesson' && (!courseId || !lessonId)) return;
 
@@ -58,10 +65,6 @@ export function useAnalyticsTimeseries(
       }
 
       try {
-        const token = getStoredToken();
-        if (!token || isStoredTokenExpired(token)) {
-          return;
-        }
         const result = await loadTimeseries(stableScope, period);
         setData(result);
         setFromCache(false);
@@ -99,10 +102,9 @@ export function useAnalyticsTimeseries(
 
     void refresh({ silent: Boolean(cached) });
 
-    const token = getStoredToken();
-    if (!token) return;
+    if (!realtimeToken) return;
 
-    const channel = subscribeToAnalyticsRealtime(token, () => {
+    const channel = subscribeToAnalyticsRealtime(realtimeToken, () => {
       void refresh({ silent: true });
     }, {
       instructorId,
@@ -118,7 +120,7 @@ export function useAnalyticsTimeseries(
       channel?.unsubscribe();
       window.clearInterval(poll);
     };
-  }, [authReady, courseId, instructorId, lessonId, period, refresh, scopeKey, scopeType, stableScope]);
+  }, [authReady, courseId, instructorId, lessonId, period, realtimeToken, refresh, scopeKey, scopeType, stableScope]);
 
   return { data, loading, syncing, fromCache, error, refresh };
 }

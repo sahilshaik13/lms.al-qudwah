@@ -4,11 +4,22 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
+
+if settings.SENTRY_DSN:
+    import sentry_sdk
+
+    sentry_sdk.init(
+        dsn=settings.SENTRY_DSN,
+        traces_sample_rate=0.1,
+        environment="development" if settings.SHOW_ERROR_DETAILS else "production",
+    )
 from app.core.redis_client import close_redis, get_redis
 from app.middleware.rate_limit import RateLimitMiddleware
 from app.middleware.request_logging import RequestLoggingMiddleware
 from app.api.exception_handlers import register_exception_handlers
 from app.api.v1 import api_router
+from sqlalchemy import text
+
 from app.db.base import Base, engine
 from app.db.migrate import ensure_schema
 import app.models  # noqa: F401 - register SQLAlchemy models
@@ -82,10 +93,27 @@ def health_check():
         else:
             rate_limit_status = "fail_open"
 
+    db_ok = False
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+        db_ok = True
+    except Exception:
+        db_ok = False
+
+    bunny_ok = bool(settings.bunny_stream_enabled)
+    email_ok = bool((settings.RESEND_API_KEY or "").strip())
+    stripe_ok = settings.stripe_enabled
+
     return {
-        "status": "healthy",
+        "status": "healthy" if db_ok else "degraded",
         "api": "rest",
         "rest_port": 8000,
+        "db": "ok" if db_ok else "error",
+        "redis": "ok" if redis_ok else ("disabled" if not settings.redis_enabled else "unavailable"),
+        "bunny": "ok" if bunny_ok else "disabled",
+        "email": "ok" if email_ok else "disabled",
+        "stripe": "ok" if stripe_ok else "disabled",
         "redis_cache": "connected" if redis_ok else ("disabled" if not settings.redis_enabled else "unavailable"),
         "rate_limit": rate_limit_status,
     }

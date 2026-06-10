@@ -3,6 +3,9 @@
 import Link from 'next/link';
 import { useAuth } from '@/lib/auth-context';
 import { Button } from '@/components/ui/button';
+import { NotificationBell } from '@/components/notification-bell';
+import { BrandLogo } from '@/components/lms/brand-logo';
+import { MaterialIcon } from '@/components/lms/material-icon';
 
 export function Header() {
   const { isAuthenticated, user, signOut } = useAuth();
@@ -15,40 +18,56 @@ export function Header() {
       : '/dashboard';
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-      <div className="container mx-auto flex h-14 max-w-screen-2xl items-center justify-between px-4">
-        <Link href={homeHref} className="flex items-center gap-2 font-bold text-xl">
-          <div className="bg-gradient-to-r from-blue-600 to-cyan-600 text-white rounded-lg px-3 py-1">
-            lms.al-qudwah
-          </div>
-        </Link>
+    <header className="sticky top-0 z-50 w-full border-b border-surface-variant bg-surface/95 backdrop-blur-sm">
+      <div className="mx-auto flex h-16 max-w-screen-2xl items-center justify-between px-4 md:px-margin-page">
+        <BrandLogo href={homeHref} />
 
-        <nav className="flex items-center gap-6">
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new Event('lms:open-search'))}
+          className="hidden lg:flex items-center gap-2 rounded-lg border border-surface-variant px-3 py-1.5 text-xs text-muted-foreground hover:border-primary hover:text-primary transition-colors"
+          aria-label="Search courses"
+        >
+          <MaterialIcon name="search" size={16} />
+          <span>Search</span>
+          <kbd className="rounded border border-border px-1 text-[10px]">Ctrl K</kbd>
+        </button>
+
+        <nav className="hidden md:flex items-center gap-6">
           {isAdmin ? (
             <>
               <Link
                 href="/admin/courses"
-                className="text-sm font-medium hover:text-primary transition-colors"
+                className="text-sm text-muted-foreground hover:text-primary transition-colors"
               >
                 Manage Courses
               </Link>
               <Link
                 href="/admin/analytics"
-                className="text-sm font-medium hover:text-primary transition-colors"
+                className="text-sm text-muted-foreground hover:text-primary transition-colors"
               >
                 Analytics
               </Link>
-              <Link href="/admin" className="text-sm font-medium hover:text-primary transition-colors">
+              <Link
+                href="/admin"
+                className="text-sm text-muted-foreground hover:text-primary transition-colors"
+              >
                 Dashboard
               </Link>
             </>
           ) : (
             <>
-              <Link href="/courses" className="text-sm font-medium hover:text-primary transition-colors">
+              <Link
+                href="/courses"
+                className="text-sm text-muted-foreground hover:text-primary transition-colors"
+              >
                 Courses
               </Link>
               {isAuthenticated && (
-                <Link href="/dashboard" className="text-sm font-medium hover:text-primary transition-colors">
+                <Link
+                  href="/dashboard"
+                  className="text-sm text-muted-foreground hover:text-primary transition-colors"
+                >
                   Dashboard
                 </Link>
               )}
@@ -56,13 +75,19 @@ export function Header() {
           )}
 
           {isAuthenticated && isAdmin && (
-            <Link href="/courses?preview=1" className="text-sm font-medium text-muted-foreground hover:text-primary transition-colors">
+            <Link
+              href="/courses?preview=1"
+              className="text-sm text-muted-foreground hover:text-primary transition-colors"
+            >
               Catalog Preview
             </Link>
           )}
 
           {isAuthenticated && (
-            <Link href="/settings" className="text-sm font-medium hover:text-primary transition-colors">
+            <Link
+              href="/settings"
+              className="text-sm text-muted-foreground hover:text-primary transition-colors"
+            >
               Settings
             </Link>
           )}
@@ -71,22 +96,27 @@ export function Header() {
         <div className="flex items-center gap-2">
           {isAuthenticated ? (
             <>
-              <span className="text-sm text-muted-foreground">{user?.email}</span>
+              <NotificationBell />
+              <span className="text-sm text-muted-foreground hidden lg:inline max-w-[180px] truncate">
+                {user?.email}
+              </span>
               <Button
-                onClick={signOut}
+                onClick={() => void signOut()}
                 variant="outline"
                 size="sm"
+                className="border-outline-variant hover:border-primary hover:text-primary"
                 data-testid="sign-out-button"
               >
+                <MaterialIcon name="logout" size={18} className="mr-1.5" />
                 Sign Out
               </Button>
             </>
           ) : (
             <>
-              <Button asChild variant="ghost" size="sm">
+              <Button asChild variant="ghost" size="sm" className="text-muted-foreground">
                 <Link href="/auth/login">Login</Link>
               </Button>
-              <Button asChild size="sm">
+              <Button asChild size="sm" className="bg-primary text-primary-foreground hover:bg-primary-fixed-dim">
                 <Link href="/auth/signup">Sign Up</Link>
               </Button>
             </>

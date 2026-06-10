@@ -62,6 +62,49 @@ function Clear-LmsPorts {
     }
 }
 
+function Wait-ForBackend {
+    param(
+        [string]$Url = "http://127.0.0.1:8000/health",
+        [int]$TimeoutSeconds = 90,
+        [int]$IntervalSeconds = 1
+    )
+
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    Write-Host "Waiting for backend ($Url)..."
+
+    while ((Get-Date) -lt $deadline) {
+        try {
+            $response = Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec 3 -ErrorAction Stop
+            if ($response.StatusCode -eq 200) {
+                try {
+                    $openapi = Invoke-RestMethod -Uri "http://127.0.0.1:8000/openapi.json" -TimeoutSec 5
+                    $hasNotifications = $openapi.paths.PSObject.Properties.Name |
+                        Where-Object { $_ -match 'notifications' }
+                    if (-not $hasNotifications) {
+                        Write-Host "  ... backend up but missing /notifications routes (stale code?)"
+                        Start-Sleep -Seconds $IntervalSeconds
+                        continue
+                    }
+                } catch {
+                    Start-Sleep -Seconds $IntervalSeconds
+                    continue
+                }
+                Write-Host "Backend is ready." -ForegroundColor Green
+                return $true
+            }
+        } catch {
+            # not listening yet
+        }
+
+        $remaining = [math]::Max(0, [int]($deadline - (Get-Date)).TotalSeconds)
+        Write-Host "  ... backend not up yet (${remaining}s remaining)"
+        Start-Sleep -Seconds $IntervalSeconds
+    }
+
+    Write-Host "Backend did not respond within ${TimeoutSeconds}s." -ForegroundColor Red
+    return $false
+}
+
 function Start-ExternalTerminal {
     param(
         [string]$Title,
@@ -103,8 +146,13 @@ $python run.py
 "@
 Start-ExternalTerminal -Title "LMS REST API (:8000)" -WorkingDirectory $BackendDir -Command $restCommand
 
-Start-Sleep -Seconds 3
+if (-not (Wait-ForBackend)) {
+    Write-Host ""
+    Write-Host "Frontend was not started - fix the REST API terminal and re-run .\run.ps1" -ForegroundColor Yellow
+    exit 1
+}
 
+Write-Host ""
 Write-Host "2/2 Opening frontend terminal (http://localhost:3000)..."
 Start-ExternalTerminal -Title "LMS Frontend (:3000)" -WorkingDirectory $FrontendDir -Command "npm run dev"
 
@@ -119,7 +167,7 @@ Write-Host '==========================================='
 Write-Host '  REST-only dev stack'
 Write-Host '==========================================='
 Write-Host ''
-Write-Host '  [LMS REST API :8000]  All API traffic — watch [lms.rest] logs here'
+Write-Host '  [LMS REST API :8000]  All API traffic - watch [lms.rest] logs here'
 Write-Host '  [LMS Frontend :3000]  Next.js proxy /api/v1 -> :8000'
 Write-Host ''
 Write-Host '  Frontend:  http://localhost:3000'

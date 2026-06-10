@@ -1,15 +1,13 @@
 import { User } from './types';
 
-const TOKEN_KEY = 'token';
-const USER_CACHE_KEY = 'lms:user';
-
 /**
- * Sentinel returned by getStoredToken when a session exists. The real access
- * token is now an httpOnly cookie that JavaScript cannot read, so we no longer
- * persist a JWT in localStorage (removes the XSS token-theft vector). This
- * sentinel only signals "the client believes it has a session" for UI gating.
+ * Cookie-auth session flag (in-memory only). The real access token lives in an
+ * httpOnly cookie; JavaScript never reads or persists JWTs.
  */
 export const COOKIE_SESSION_SENTINEL = '__cookie_session__';
+
+let sessionActive = false;
+let memoryCachedUser: User | null = null;
 
 export class ApiError extends Error {
   status?: number;
@@ -30,54 +28,52 @@ export class ApiError extends Error {
   }
 }
 
+/** @deprecated Prefer useAuth().sessionValidated — kept for legacy gating during migration. */
 export function getStoredToken(): string | null {
-  if (typeof window === 'undefined') return null;
-  return localStorage.getItem(TOKEN_KEY);
+  return sessionActive ? COOKIE_SESSION_SENTINEL : null;
 }
 
 export function setStoredToken(token: string): void {
-  localStorage.setItem(TOKEN_KEY, token);
+  if (token === COOKIE_SESSION_SENTINEL) {
+    sessionActive = true;
+  }
 }
 
 export function clearStoredSession(): void {
-  localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(USER_CACHE_KEY);
+  sessionActive = false;
+  memoryCachedUser = null;
 }
 
 export function readCachedUser(): User | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    const raw = localStorage.getItem(USER_CACHE_KEY);
-    return raw ? (JSON.parse(raw) as User) : null;
-  } catch {
-    return null;
-  }
+  return memoryCachedUser;
 }
 
 export function writeCachedUser(user: User): void {
-  localStorage.setItem(USER_CACHE_KEY, JSON.stringify(user));
-}
-
-function decodeJwtPayload(token: string): { exp?: number } | null {
-  try {
-    const payload = token.split('.')[1];
-    if (!payload) return null;
-    const normalized = payload.replace(/-/g, '+').replace(/_/g, '/');
-    return JSON.parse(atob(normalized)) as { exp?: number };
-  } catch {
-    return null;
-  }
+  memoryCachedUser = user;
 }
 
 export function isStoredTokenExpired(token: string | null = getStoredToken()): boolean {
   if (!token) return true;
-  const payload = decodeJwtPayload(token);
-  if (!payload?.exp) return false;
-  return payload.exp * 1000 <= Date.now();
+  if (token === COOKIE_SESSION_SENTINEL) return false;
+  return false;
 }
 
 export function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Remove any legacy tokens/user/cache keys written before the in-memory migration. */
+export function purgeLegacyLocalStorage(): void {
+  if (typeof window === 'undefined') return;
+
+  const keysToRemove: string[] = [];
+  for (let i = 0; i < localStorage.length; i += 1) {
+    const key = localStorage.key(i);
+    if (key && (key === 'token' || key === 'lms:user' || key.startsWith('lms:'))) {
+      keysToRemove.push(key);
+    }
+  }
+  keysToRemove.forEach((key) => localStorage.removeItem(key));
 }
 
 /** Clear session and send the user to login (expired/invalid token). */

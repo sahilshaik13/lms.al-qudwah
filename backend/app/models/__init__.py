@@ -19,6 +19,7 @@ from app.models.student_lesson_note import StudentLessonNote
 from app.models.course_review import CourseReview
 from app.models.course_announcement import CourseAnnouncement
 from app.models.coupon import Coupon
+from app.models.cookie_consent import CookieConsentRecord
 from sqlalchemy.orm import relationship
 
 # Add relationships to User model after all models are imported

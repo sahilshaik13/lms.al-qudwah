@@ -84,7 +84,7 @@ export const privacySections: LegalSection[] = [
       'You can manage optional cookies at any time using the “Cookie preferences” control in the site footer or banner.',
     ],
     bullets: [
-      'Essential (always on): access_token, refresh_token, user_role (httpOnly session cookies); Supabase OAuth/PKCE cookies during Google sign-in.',
+      'Essential (always on): access_token, refresh_token, user_role (httpOnly session cookies); lms_device_id (recalls your cookie choices); Supabase OAuth/PKCE cookies during Google sign-in.',
       'Functional (optional): sidebar_state UI cookie; admin course-creation drafts in localStorage.',
       'Analytics (optional): Vercel Analytics in production for aggregated page views.',
     ],

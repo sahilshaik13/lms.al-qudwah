@@ -8,9 +8,9 @@ import {
   COOKIE_CONSENT_VERSION,
   DEFAULT_ACCEPT_ALL,
   DEFAULT_ESSENTIAL_ONLY,
-  hasCookieConsentChoice,
+  hydrateCookieConsentFromServer,
+  persistCookieConsent,
   readCookieConsent,
-  writeCookieConsent,
   type CookieConsentPreferences,
 } from '@/lib/cookie-consent';
 import { cookiePolicySections } from '@/lib/legal-content';
@@ -75,19 +75,34 @@ function CategoryToggle({
 }
 
 export function CookieConsentBanner() {
+  const [hydrated, setHydrated] = useState(false);
   const [visible, setVisible] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [functional, setFunctional] = useState(false);
   const [analytics, setAnalytics] = useState(false);
+  const [saving, setSaving] = useState(false);
 
-  const applyPreferences = useCallback((prefs: CookieConsentPreferences) => {
-    writeCookieConsent(prefs);
-    setVisible(false);
-    setShowSettings(false);
+  const applyPreferences = useCallback(async (prefs: CookieConsentPreferences) => {
+    setSaving(true);
+    try {
+      await persistCookieConsent(prefs);
+      setVisible(false);
+      setShowSettings(false);
+    } finally {
+      setSaving(false);
+    }
   }, []);
 
   useEffect(() => {
-    setVisible(!hasCookieConsentChoice());
+    let cancelled = false;
+    void hydrateCookieConsentFromServer().then((hasChoice) => {
+      if (cancelled) return;
+      setVisible(!hasChoice);
+      setHydrated(true);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -115,7 +130,7 @@ export function CookieConsentBanner() {
     };
   }, []);
 
-  if (!visible) return null;
+  if (!hydrated || !visible) return null;
 
   return (
     <div className="fixed inset-0 z-[100] flex items-end justify-center p-4 sm:p-6">
@@ -182,8 +197,9 @@ export function CookieConsentBanner() {
               <div className="mt-5 flex flex-col-reverse gap-2 border-t border-surface-variant/80 pt-5 sm:flex-row sm:items-center sm:justify-between">
                 <button
                   type="button"
-                  onClick={() => applyPreferences(DEFAULT_ESSENTIAL_ONLY)}
-                  className="px-1 py-2.5 text-center text-sm font-medium text-on-surface-variant transition-colors hover:text-on-surface sm:text-left"
+                  disabled={saving}
+                  onClick={() => void applyPreferences(DEFAULT_ESSENTIAL_ONLY)}
+                  className="px-1 py-2.5 text-center text-sm font-medium text-on-surface-variant transition-colors hover:text-on-surface disabled:opacity-50 sm:text-left"
                 >
                   Essential only
                 </button>
@@ -203,10 +219,11 @@ export function CookieConsentBanner() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => applyPreferences(DEFAULT_ACCEPT_ALL)}
-                    className="inline-flex items-center justify-center rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-on-primary shadow-[0_0_20px_rgba(126,217,158,0.25)] transition-all hover:bg-primary-fixed-dim hover:shadow-[0_0_28px_rgba(126,217,158,0.35)]"
+                    disabled={saving}
+                    onClick={() => void applyPreferences(DEFAULT_ACCEPT_ALL)}
+                    className="inline-flex items-center justify-center rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-on-primary shadow-[0_0_20px_rgba(126,217,158,0.25)] transition-all hover:bg-primary-fixed-dim hover:shadow-[0_0_28px_rgba(126,217,158,0.35)] disabled:opacity-50"
                   >
-                    Allow all cookies
+                    {saving ? 'Saving…' : 'Allow all cookies'}
                   </button>
                 </div>
               </div>
@@ -259,8 +276,9 @@ export function CookieConsentBanner() {
               <div className="mt-5 flex flex-col-reverse gap-2 border-t border-surface-variant/80 pt-5 sm:flex-row sm:justify-end">
                 <button
                   type="button"
+                  disabled={saving}
                   onClick={() =>
-                    applyPreferences({
+                    void applyPreferences({
                       version: COOKIE_CONSENT_VERSION,
                       essential: true,
                       functional: false,
@@ -268,14 +286,15 @@ export function CookieConsentBanner() {
                       updatedAt: new Date().toISOString(),
                     })
                   }
-                  className="inline-flex items-center justify-center rounded-full border border-surface-variant px-5 py-2.5 text-sm font-semibold text-on-surface-variant transition-colors hover:border-primary/30 hover:text-on-surface"
+                  className="inline-flex items-center justify-center rounded-full border border-surface-variant px-5 py-2.5 text-sm font-semibold text-on-surface-variant transition-colors hover:border-primary/30 hover:text-on-surface disabled:opacity-50"
                 >
                   Essential only
                 </button>
                 <button
                   type="button"
+                  disabled={saving}
                   onClick={() =>
-                    applyPreferences({
+                    void applyPreferences({
                       version: COOKIE_CONSENT_VERSION,
                       essential: true,
                       functional,
@@ -283,9 +302,9 @@ export function CookieConsentBanner() {
                       updatedAt: new Date().toISOString(),
                     })
                   }
-                  className="inline-flex items-center justify-center rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-on-primary shadow-[0_0_20px_rgba(126,217,158,0.25)] transition-all hover:bg-primary-fixed-dim"
+                  className="inline-flex items-center justify-center rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-on-primary shadow-[0_0_20px_rgba(126,217,158,0.25)] transition-all hover:bg-primary-fixed-dim disabled:opacity-50"
                 >
-                  Save preferences
+                  {saving ? 'Saving…' : 'Save preferences'}
                 </button>
               </div>
             </div>

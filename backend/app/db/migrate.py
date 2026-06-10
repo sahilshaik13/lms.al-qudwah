@@ -27,6 +27,18 @@ def run_migrations() -> None:
         "ALTER TABLE users ADD COLUMN IF NOT EXISTS passkey_enabled BOOLEAN DEFAULT FALSE",
         "ALTER TABLE users ADD COLUMN IF NOT EXISTS primary_login_method TEXT DEFAULT 'email_password'",
         "ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_picture_svg TEXT",
+        """
+        CREATE TABLE IF NOT EXISTS cookie_consents (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            device_id VARCHAR(64) NOT NULL UNIQUE,
+            user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+            consent_version INTEGER NOT NULL DEFAULT 1,
+            functional BOOLEAN NOT NULL DEFAULT FALSE,
+            analytics BOOLEAN NOT NULL DEFAULT FALSE,
+            updated_at TIMESTAMPTZ DEFAULT NOW()
+        )
+        """,
+        "CREATE INDEX IF NOT EXISTS ix_cookie_consents_user_id ON cookie_consents (user_id)",
         "ALTER TABLE courses ADD COLUMN IF NOT EXISTS video_mode TEXT DEFAULT 'single'",
         "ALTER TABLE courses ADD COLUMN IF NOT EXISTS slug TEXT",
         "ALTER TABLE courses ADD COLUMN IF NOT EXISTS category TEXT",

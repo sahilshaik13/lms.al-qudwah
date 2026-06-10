@@ -3,17 +3,14 @@
   "version": "1.0.0",
   "description": "lms.al-qudwah - Learning Management System with FastAPI backend and Next.js frontend",
   "private": true,
-  "workspaces": [
-    "frontend"
-  ],
   "scripts": {
     "dev": "powershell -ExecutionPolicy Bypass -File ./run.ps1 -NoBrowser",
     "dev:frontend": "cd frontend && npm run dev",
     "dev:backend": "cd backend && python run.py",
-    "build": "npm run build --workspace=lms-al-qudwah-frontend",
-    "start": "npm run start --workspace=lms-al-qudwah-frontend",
-    "install:all": "npm install && cd backend && pip install -r requirements.txt",
-    "lint": "npm run lint --workspace=lms-al-qudwah-frontend",
+    "build": "cd frontend && npm run build",
+    "start": "cd frontend && npm start",
+    "install:all": "npm install && cd frontend && npm install && cd ../backend && pip install -r requirements.txt",
+    "lint": "cd frontend && npm run lint",
     "typecheck": "cd frontend && npx tsc --noEmit"
   },
   "dependencies": {

@@ -16,12 +16,13 @@ function shouldUseBrowserProxy(): boolean {
 
   try {
     const parsed = new URL(apiUrl, window.location.origin);
-    const isLocalBackend =
-      (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") &&
-      (parsed.port === "8000" || parsed.port === "");
-    return isLocalBackend && parsed.hostname !== window.location.hostname;
+    if (parsed.host === window.location.host) {
+      return false;
+    }
+    // Cross-origin backend — proxy via /api/v1 so httpOnly auth cookies stay same-site.
+    return true;
   } catch {
-    return false;
+    return true;
   }
 }
 

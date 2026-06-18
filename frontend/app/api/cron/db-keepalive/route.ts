@@ -3,10 +3,10 @@ import { NextRequest, NextResponse } from 'next/server';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
 
+import { getBackendOrigin } from '@/lib/backend-proxy';
+
 function getBackendHealthUrl(): string {
-  const fromPublic = process.env.NEXT_PUBLIC_API_URL?.replace(/\/api\/v1\/?$/, '');
-  const backend = process.env.BACKEND_URL || fromPublic || 'http://127.0.0.1:8000';
-  return `${backend.replace(/\/$/, '')}/health`;
+  return `${getBackendOrigin()}/health`;
 }
 
 function isAuthorized(request: NextRequest): boolean {

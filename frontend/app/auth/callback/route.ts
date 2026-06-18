@@ -1,11 +1,13 @@
+import { cookies } from 'next/headers';
 import { NextResponse, type NextRequest } from 'next/server';
-import { createSupabaseRouteClient } from '@/lib/supabase/server';
+import { getBackendOrigin } from '@/lib/backend-proxy';
+import { createSupabaseCallbackClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 function backendUrl(): string {
-  return process.env.BACKEND_URL || 'http://127.0.0.1:8000';
+  return getBackendOrigin();
 }
 
 function loginErrorRedirect(origin: string, message: string): NextResponse {
@@ -27,10 +29,11 @@ function appendBackendCookies(backendRes: Response, target: NextResponse): void 
   }
 }
 
-function mergeResponseCookies(from: NextResponse, to: NextResponse): void {
-  from.cookies.getAll().forEach((cookie) => {
-    to.cookies.set(cookie);
-  });
+async function appendSupabaseCookies(target: NextResponse): Promise<void> {
+  const cookieStore = await cookies();
+  for (const cookie of cookieStore.getAll()) {
+    target.cookies.set(cookie);
+  }
 }
 
 export async function GET(request: NextRequest) {
@@ -48,9 +51,7 @@ export async function GET(request: NextRequest) {
     return loginErrorRedirect(origin, 'Missing OAuth code. Please try again.');
   }
 
-  let response = NextResponse.redirect(`${origin}/dashboard`);
-  const { supabase } = createSupabaseRouteClient(request, response);
-
+  const supabase = await createSupabaseCallbackClient(request);
   const { data, error } = await supabase.auth.exchangeCodeForSession(code);
   if (error || !data.session) {
     const message =
@@ -95,7 +96,7 @@ export async function GET(request: NextRequest) {
       : '/dashboard';
 
   const redirectResponse = NextResponse.redirect(`${origin}${destination}`);
-  mergeResponseCookies(response, redirectResponse);
+  await appendSupabaseCookies(redirectResponse);
   appendBackendCookies(backendRes, redirectResponse);
   return redirectResponse;
 }

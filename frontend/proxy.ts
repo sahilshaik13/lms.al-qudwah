@@ -24,8 +24,14 @@ function mergeCookies(source: NextResponse, target: NextResponse): NextResponse 
 }
 
 export async function proxy(request: NextRequest) {
-  const supabaseResponse = await refreshSupabaseSession(request);
   const { pathname } = request.nextUrl;
+
+  // OAuth callback must keep PKCE verifier cookies untouched until exchange completes.
+  if (pathname === '/auth/callback') {
+    return NextResponse.next({ request });
+  }
+
+  const supabaseResponse = await refreshSupabaseSession(request);
 
   if (pathname.startsWith('/auth/')) {
     return supabaseResponse;

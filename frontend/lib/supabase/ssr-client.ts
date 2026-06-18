@@ -1,8 +1,18 @@
 import { createBrowserClient } from '@supabase/ssr';
-import type { SupabaseClient } from '@supabase/supabase-js';
 import { isSupabaseConfigured } from '@/lib/supabase-browser';
 
-let browserClient: SupabaseClient | undefined;
+function cookieOptions() {
+  const secure =
+    typeof window !== 'undefined'
+      ? window.location.protocol === 'https:'
+      : process.env.NODE_ENV === 'production';
+
+  return {
+    path: '/',
+    sameSite: 'lax' as const,
+    secure,
+  };
+}
 
 /** Browser Supabase client — stores PKCE verifier in cookies (required for OAuth in Next.js). */
 export function createSupabaseBrowserClient() {
@@ -12,19 +22,12 @@ export function createSupabaseBrowserClient() {
     );
   }
 
-  if (!browserClient) {
-    browserClient = createBrowserClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      {
-        cookieOptions: {
-          path: '/',
-          sameSite: 'lax',
-          secure: typeof window !== 'undefined' ? window.location.protocol === 'https:' : false,
-        },
-      }
-    );
-  }
-
-  return browserClient;
+  return createBrowserClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      cookieOptions: cookieOptions(),
+      isSingleton: true,
+    }
+  );
 }

@@ -196,7 +196,8 @@ async function requestWithRefresh<T>(
     response.status === 401 &&
     !isRetry &&
     !endpoint.startsWith("/auth/refresh") &&
-    !endpoint.startsWith("/auth/login")
+    !endpoint.startsWith("/auth/login") &&
+    !endpoint.startsWith("/auth/me")
   ) {
     const refreshed = await refreshAuthSession();
     if (refreshed) {

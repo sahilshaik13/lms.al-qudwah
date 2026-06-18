@@ -39,6 +39,28 @@ export async function createSupabaseServerClient() {
 }
 
 /**
+ * OAuth callback route — read PKCE verifier from the incoming request and persist
+ * session cookies via next/headers (recommended for App Router route handlers).
+ */
+export async function createSupabaseCallbackClient(request: NextRequest) {
+  const { url, anonKey } = requireSupabaseEnv();
+  const cookieStore = await cookies();
+
+  return createServerClient(url, anonKey, {
+    cookies: {
+      getAll() {
+        return request.cookies.getAll();
+      },
+      setAll(cookiesToSet) {
+        cookiesToSet.forEach(({ name, value, options }) => {
+          cookieStore.set(name, value, options);
+        });
+      },
+    },
+  });
+}
+
+/**
  * Route handlers & proxy — read cookies from the request and write them on the
  * same NextResponse that will be returned (required for PKCE + session cookies).
  */

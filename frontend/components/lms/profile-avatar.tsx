@@ -1,8 +1,8 @@
 'use client';
 
+import { useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
 import { profileInitials, profileSvgToDataUrl } from '@/lib/profile-picture-svg';
-import { STITCH_IMAGES } from '@/lib/stitch-assets';
 import { cn } from '@/lib/utils';
 
 type ProfileAvatarSize = 'xs' | 'sm' | 'md' | 'lg';
@@ -25,8 +25,10 @@ interface ProfileAvatarProps {
   name?: string | null;
   email?: string;
   profilePictureSvg?: string | null;
+  profilePictureUrl?: string | null;
   size?: ProfileAvatarSize;
   className?: string;
+  /** @deprecated Prefer initials when no custom SVG is set. */
   fallbackSrc?: string;
 }
 
@@ -34,22 +36,70 @@ export function ProfileAvatar({
   name,
   email,
   profilePictureSvg,
+  profilePictureUrl,
   size = 'sm',
   className,
-  fallbackSrc = STITCH_IMAGES.studentAvatar,
+  fallbackSrc,
 }: ProfileAvatarProps) {
-  const svgUrl = profileSvgToDataUrl(profilePictureSvg);
+  const [rasterLoadFailed, setRasterLoadFailed] = useState(false);
+  const [svgLoadFailed, setSvgLoadFailed] = useState(false);
   const initials = profileInitials(name, email);
   const pixel = PIXEL_SIZES[size];
+  const svgMarkup = profilePictureSvg?.trim() || '';
 
-  if (svgUrl) {
+  useEffect(() => {
+    setSvgLoadFailed(false);
+    setRasterLoadFailed(false);
+  }, [svgMarkup, profilePictureUrl]);
+
+  const blobUrl = useMemo(() => {
+    if (!svgMarkup || typeof window === 'undefined') return null;
+    try {
+      const blob = new Blob([svgMarkup], { type: 'image/svg+xml;charset=utf-8' });
+      return URL.createObjectURL(blob);
+    } catch {
+      return null;
+    }
+  }, [svgMarkup]);
+
+  useEffect(() => {
+    if (!blobUrl) return;
+    return () => URL.revokeObjectURL(blobUrl);
+  }, [blobUrl]);
+
+  const dataUrl = svgMarkup ? profileSvgToDataUrl(svgMarkup) : null;
+  const svgSrc = blobUrl || dataUrl;
+  const showSvg = Boolean(svgSrc) && !svgLoadFailed;
+
+  if (showSvg && svgSrc) {
     return (
-      // eslint-disable-next-line @next/next/no-img-element -- user SVG data URL
+      // eslint-disable-next-line @next/next/no-img-element -- user-uploaded SVG (blob/data URL)
       <img
-        src={svgUrl}
+        src={svgSrc}
         alt={name?.trim() || 'Profile'}
         width={pixel}
         height={pixel}
+        onError={() => setSvgLoadFailed(true)}
+        className={cn(
+          'shrink-0 rounded-full border border-outline-variant object-cover bg-surface-container',
+          SIZE_CLASSES[size],
+          className
+        )}
+      />
+    );
+  }
+
+  const photoUrl = profilePictureUrl?.trim();
+  if (photoUrl && !rasterLoadFailed) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- Google/OAuth profile photo URL
+      <img
+        src={photoUrl}
+        alt={name?.trim() || 'Profile'}
+        width={pixel}
+        height={pixel}
+        onError={() => setRasterLoadFailed(true)}
+        referrerPolicy="no-referrer"
         className={cn(
           'shrink-0 rounded-full border border-outline-variant object-cover bg-surface-container',
           SIZE_CLASSES[size],

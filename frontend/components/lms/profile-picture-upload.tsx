@@ -13,6 +13,7 @@ interface ProfilePictureUploadProps {
   name?: string | null;
   email?: string;
   profilePictureSvg?: string | null;
+  profilePictureUrl?: string | null;
   onChange: (svg: string | null) => void | Promise<void>;
   size?: 'md' | 'lg';
   className?: string;
@@ -22,6 +23,7 @@ export function ProfilePictureUpload({
   name,
   email,
   profilePictureSvg,
+  profilePictureUrl,
   onChange,
   size = 'lg',
   className,
@@ -76,6 +78,7 @@ export function ProfilePictureUpload({
           name={name}
           email={email}
           profilePictureSvg={displaySvg}
+          profilePictureUrl={displaySvg ? null : profilePictureUrl}
           size={size}
           className="border-2 border-primary"
           fallbackSrc={undefined}

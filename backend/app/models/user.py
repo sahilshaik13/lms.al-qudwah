@@ -28,6 +28,7 @@ class User(Base):
     full_name = Column(String, nullable=True)
     phone_number = Column(String, nullable=True, index=True)
     profile_picture_svg = Column(Text, nullable=True)
+    profile_picture_url = Column(Text, nullable=True)
     role = Column(String, default="student")
     created_at = Column(
         DateTime(timezone=True),

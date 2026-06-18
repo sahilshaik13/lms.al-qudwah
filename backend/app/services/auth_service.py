@@ -76,6 +76,27 @@ def get_login_methods(db: Session, email: str) -> LoginMethodsResponse:
     return LoginMethodsResponse(email=email, methods=get_login_methods_for_user(user))
 
 
+def _oauth_avatar_url(metadata: dict | None) -> str | None:
+    if not metadata:
+        return None
+    for key in ("avatar_url", "picture"):
+        value = metadata.get(key)
+        if isinstance(value, str):
+            trimmed = value.strip()
+            if trimmed.startswith("https://"):
+                return trimmed
+    return None
+
+
+def _sync_oauth_avatar(profile: User, metadata: dict | None) -> None:
+    """Persist Google/OAuth photo URL when the user has no custom SVG upload."""
+    if profile.profile_picture_svg:
+        return
+    url = _oauth_avatar_url(metadata)
+    if url:
+        profile.profile_picture_url = url
+
+
 def ensure_user_profile(
     db: Session,
     auth_user,
@@ -98,6 +119,7 @@ def ensure_user_profile(
             profile.full_name = full_name
         if phone_number and not profile.phone_number:
             profile.phone_number = phone_number
+        _sync_oauth_avatar(profile, metadata)
         db.commit()
         db.refresh(profile)
         return profile
@@ -108,6 +130,7 @@ def ensure_user_profile(
         full_name=resolved_name,
         phone_number=phone_number,
         role=_normalize_role(role),
+        profile_picture_url=_oauth_avatar_url(metadata),
     )
     db.add(profile)
     try:

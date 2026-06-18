@@ -22,6 +22,7 @@ export interface UserResponse {
   full_name: string | null;
   phone_number: string | null;
   profile_picture_svg?: string | null;
+  profile_picture_url?: string | null;
   role: "student" | "admin";
   created_at: string;
   mfa_totp_enabled: boolean;
@@ -64,6 +65,7 @@ export interface UserSettingsPayload {
   full_name?: string;
   phone_number?: string;
   profile_picture_svg?: string | null;
+  profile_picture_url?: string | null;
   mfa_totp_enabled?: boolean;
   mfa_phone_otp_enabled?: boolean;
   primary_login_method?: LoginMethod;

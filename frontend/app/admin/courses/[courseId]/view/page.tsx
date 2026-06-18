@@ -6,6 +6,8 @@ import { useRouter, useParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { Button } from '@/components/ui/button';
 import { CourseViewerSkeleton } from '@/components/lms/course-viewer-skeleton';
+import { AdminShell } from '@/components/lms/admin-shell';
+import { ShellStatePanel } from '@/components/lms/shell-state-panel';
 import { Badge } from '@/components/ui/badge';
 import { VideoPlayer } from '@/components/video-player';
 import { CourseViewerShell } from '@/components/lms/course-viewer-shell';
@@ -83,9 +85,16 @@ export default function AdminCourseViewPage(_props: PageProps) {
 
   if (error || !course || !currentLesson) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center p-8">
-        <p className="text-on-surface-variant">{error || 'Course not found'}</p>
-      </div>
+      <AdminShell pageTitle="Course preview" activeNav="/admin/courses">
+        <ShellStatePanel
+          tone="error"
+          icon="error"
+          title="Could not load course"
+          description={error || 'Course not found'}
+          actionHref="/admin/courses"
+          actionLabel="Back to catalogue"
+        />
+      </AdminShell>
     );
   }
 

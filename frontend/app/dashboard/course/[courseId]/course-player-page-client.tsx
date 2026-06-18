@@ -5,6 +5,8 @@ import { useRouter, useParams, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { Course, Section, Lesson, Progress } from '@/lib/types';
 import { CourseViewerSkeleton } from '@/components/lms/course-viewer-skeleton';
+import { StudentShell } from '@/components/lms/student-shell';
+import { ShellStatePanel } from '@/components/lms/shell-state-panel';
 import { VideoPlayer } from '@/components/video-player';
 import { LessonEngagement } from '@/components/lesson-engagement';
 import { CourseViewerShell } from '@/components/lms/course-viewer-shell';
@@ -186,9 +188,16 @@ export function CoursePlayerPageClient() {
 
   if (!course || !currentLesson) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center p-8">
-        <p className="text-on-surface-variant">Course not found</p>
-      </div>
+      <StudentShell activeNav="/dashboard">
+        <ShellStatePanel
+          tone="error"
+          icon="error"
+          title="Course not found"
+          description="This course may have been removed or you no longer have access."
+          actionHref="/dashboard"
+          actionLabel="Back to dashboard"
+        />
+      </StudentShell>
     );
   }
 

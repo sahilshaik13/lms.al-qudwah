@@ -54,6 +54,7 @@ function convertUser(responseUser: UserResponse): User {
     full_name: responseUser.full_name || '',
     phone_number: responseUser.phone_number,
     profile_picture_svg: responseUser.profile_picture_svg ?? null,
+    profile_picture_url: responseUser.profile_picture_url ?? null,
     role: responseUser.role,
     created_at: responseUser.created_at,
     mfa_totp_enabled: responseUser.mfa_totp_enabled,

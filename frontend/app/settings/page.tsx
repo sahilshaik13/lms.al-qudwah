@@ -4,7 +4,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { updateUserSettings } from '@/lib/api-client';
+import { useResolvedProfileAvatar } from '@/hooks/use-resolved-profile-avatar';
 import { StudentShell } from '@/components/lms/student-shell';
+import { PageHeader } from '@/components/lms/page-header';
 import { MaterialIcon } from '@/components/lms/material-icon';
 import { ProfilePictureUpload } from '@/components/lms/profile-picture-upload';
 import { PhoneInput } from '@/components/phone-input';
@@ -16,6 +18,7 @@ const TABS = ['Profile', 'Account & Security', 'Notifications'] as const;
 export default function SettingsPage() {
   const router = useRouter();
   const { user, loading, isAuthenticated, refreshUser } = useAuth();
+  const { profilePictureSvg, profilePictureUrl } = useResolvedProfileAvatar(user);
   const [activeTab, setActiveTab] = useState<(typeof TABS)[number]>('Profile');
   const [fullName, setFullName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
@@ -91,13 +94,10 @@ export default function SettingsPage() {
 
   return (
     <StudentShell activeNav="/settings">
-      {/* student_settings_bilingual_premium/code.html */}
-      <section className="flex flex-col gap-stack-sm mb-stack-lg">
-        <h2 className="font-text-3xl text-text-3xl text-on-surface font-bold">Settings</h2>
-        <p className="font-text-sm text-text-sm text-on-surface-variant">
-          Manage your scholar profile and preferences.
-        </p>
-      </section>
+      <PageHeader
+        title="Settings"
+        description="Manage your scholar profile and preferences."
+      />
 
       <nav className="flex gap-4 border-b border-outline-variant overflow-x-auto no-scrollbar pb-2 mb-stack-lg">
         {TABS.map((tab) => (
@@ -134,7 +134,8 @@ export default function SettingsPage() {
             <ProfilePictureUpload
               name={fullName || user.full_name}
               email={user.email}
-              profilePictureSvg={user.profile_picture_svg}
+              profilePictureSvg={profilePictureSvg}
+              profilePictureUrl={profilePictureUrl}
               onChange={handlePhotoChange}
             />
           </div>

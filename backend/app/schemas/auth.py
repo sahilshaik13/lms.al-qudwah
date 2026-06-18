@@ -47,6 +47,7 @@ class UserResponse(BaseModel):
     passkey_enabled: bool = False
     primary_login_method: LoginMethod = LoginMethod.EMAIL_PASSWORD
     profile_picture_svg: Optional[str] = None
+    profile_picture_url: Optional[str] = None
 
     class Config:
         from_attributes = True

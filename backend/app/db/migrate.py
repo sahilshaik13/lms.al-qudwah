@@ -27,6 +27,7 @@ def run_migrations() -> None:
         "ALTER TABLE users ADD COLUMN IF NOT EXISTS passkey_enabled BOOLEAN DEFAULT FALSE",
         "ALTER TABLE users ADD COLUMN IF NOT EXISTS primary_login_method TEXT DEFAULT 'email_password'",
         "ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_picture_svg TEXT",
+        "ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_picture_url TEXT",
         """
         CREATE TABLE IF NOT EXISTS cookie_consents (
             id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

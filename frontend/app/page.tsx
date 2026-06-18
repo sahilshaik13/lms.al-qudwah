@@ -25,8 +25,8 @@ export default function Page() {
   }, [isAuthenticated, loading, user, router]);
 
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center">
-      <p className="text-muted-foreground">Loading...</p>
+    <div className="min-h-screen bg-black flex items-center justify-center">
+      <p className="font-text-sm text-text-sm text-on-surface-variant">Loading…</p>
     </div>
   );
 }

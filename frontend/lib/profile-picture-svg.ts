@@ -64,7 +64,16 @@ export async function convertImageFileToSvg(file: File): Promise<string> {
 
 export function profileSvgToDataUrl(svg: string | null | undefined): string | null {
   if (!svg?.trim()) return null;
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg.trim())}`;
+  const trimmed = svg.trim();
+  if (trimmed.startsWith('data:image/svg+xml')) return trimmed;
+  try {
+    if (typeof btoa !== 'undefined') {
+      return `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(trimmed)))}`;
+    }
+  } catch {
+    // fall through
+  }
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(trimmed)}`;
 }
 
 export function resolveDisplayName(fullName?: string | null, email?: string | null): string {

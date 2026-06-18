@@ -11,6 +11,13 @@ const HOP_BY_HOP = new Set([
   'upgrade',
 ]);
 
+/** Dropped after fetch decompresses the backend body — forwarding them breaks browsers. */
+const STRIP_PROXY_RESPONSE = new Set([
+  'content-encoding',
+  'content-length',
+  'transfer-encoding',
+]);
+
 export function getBackendOrigin(): string {
   const fromPublic = process.env.NEXT_PUBLIC_API_URL?.replace(/\/api\/v1\/?$/, '');
   const backend = process.env.BACKEND_URL || fromPublic || 'http://127.0.0.1:8000';
@@ -43,11 +50,13 @@ export async function proxyToBackend(
 
   const headers = new Headers();
   request.headers.forEach((value, key) => {
-    if (HOP_BY_HOP.has(key.toLowerCase())) {
+    const lower = key.toLowerCase();
+    if (HOP_BY_HOP.has(lower) || lower === 'accept-encoding') {
       return;
     }
     headers.set(key, value);
   });
+  headers.set('Accept-Encoding', 'identity');
 
   const init: RequestInit = {
     method: request.method,
@@ -63,7 +72,8 @@ export async function proxyToBackend(
 
   const responseHeaders = new Headers();
   backendRes.headers.forEach((value, key) => {
-    if (key.toLowerCase() === 'set-cookie') {
+    const lower = key.toLowerCase();
+    if (lower === 'set-cookie' || STRIP_PROXY_RESPONSE.has(lower)) {
       return;
     }
     responseHeaders.set(key, value);

@@ -61,6 +61,12 @@ def _verify_instructor(db: Session, course_id: UUID, instructor_id: UUID) -> Cou
     return course
 
 
+def _bust_course_catalog_cache(course_id: UUID, instructor_id: UUID) -> None:
+    from app.services.course_cache_invalidate import invalidate_course_caches
+
+    invalidate_course_caches(course_id=course_id, instructor_id=instructor_id)
+
+
 def _verify_enrolled(db: Session, student_id: UUID, course_id: UUID) -> None:
     from app.models.enrollment import Enrollment
 
@@ -238,7 +244,7 @@ def save_lesson_notes(
     lesson_id: UUID,
     payload: LessonNotesInput,
 ) -> LessonNotesResponse:
-    _verify_instructor(db, course_id, instructor_id)
+    course = _verify_instructor(db, course_id, instructor_id)
     lesson = _lesson_in_course(db, course_id, lesson_id)
     if not lesson:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lesson not found")
@@ -261,6 +267,7 @@ def save_lesson_notes(
         except Exception:
             pass
 
+    _bust_course_catalog_cache(course.id, course.instructor_id)
     return LessonNotesResponse(
         instructor_notes=lesson.instructor_notes,
         key_takeaways=_normalize_takeaways(lesson.key_takeaways),
@@ -309,7 +316,7 @@ def update_lesson_chapters(
     lesson_id: UUID,
     payload: LessonChaptersInput,
 ) -> List[LessonChapterResponse]:
-    _verify_instructor(db, course_id, instructor_id)
+    course = _verify_instructor(db, course_id, instructor_id)
     lesson = _lesson_in_course(db, course_id, lesson_id)
     if not lesson:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lesson not found")
@@ -337,6 +344,7 @@ def update_lesson_chapters(
     flag_modified(lesson, "chapters")
     db.commit()
     db.refresh(lesson)
+    _bust_course_catalog_cache(course.id, course.instructor_id)
     return [LessonChapterResponse(**ch) for ch in chapters]
 
 

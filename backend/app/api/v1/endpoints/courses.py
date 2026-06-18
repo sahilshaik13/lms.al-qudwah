@@ -74,11 +74,8 @@ from app.services.enrollment_service import (
     reset_student_course_progress,
     unenroll_student_from_course,
 )
+from app.services import course_cache
 from app.services.course_service import (
-
-    get_courses,
-
-    get_published_course,
 
     get_course,
 
@@ -112,8 +109,6 @@ from app.services.course_service import (
 
 from app.services.coupon_service import list_available_coupons_for_course
 from app.services.video_service import (
-    backfill_lesson_durations_from_bunny,
-    course_to_public_detail,
     get_admin_lesson_embed,
     get_preview_lesson_embed,
 )
@@ -209,7 +204,7 @@ def _coerce_video_status(value: str | int | None) -> str:
 
 def list_published_courses(db: Session = Depends(get_db)):
 
-    return get_courses(db, status=CourseStatus.PUBLISHED)
+    return course_cache.list_published_courses_cached(db)
 
 
 @router.get("/public/search", response_model=List[CourseListResponse])
@@ -217,9 +212,7 @@ def search_published_courses(
     q: str = "",
     db: Session = Depends(get_db),
 ):
-    from app.services.course_service import search_published_courses as search_svc
-
-    return search_svc(db, q)
+    return course_cache.search_published_courses_cached(db, q)
 
 
 
@@ -229,17 +222,10 @@ def search_published_courses(
 
 def get_published_course_detail(course_id: UUID, db: Session = Depends(get_db)):
 
-    course = get_published_course(db, course_id)
+    course = course_cache.get_published_course_detail_cached(db, course_id)
     if not course:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course not found")
-    from app.services.coupon_service import list_available_coupons_for_course
-
-    backfill_lesson_durations_from_bunny(db, course)
-    coupons = list_available_coupons_for_course(db, course_id)
-    return course_to_public_detail(
-        course,
-        available_coupons=[offer.model_dump() for offer in coupons],
-    )
+    return course
 
 
 @router.get("/public/{course_id}/reviews", response_model=CourseRatingSummary)
@@ -284,11 +270,7 @@ def list_instructor_courses(
 
     _require_admin(current_user)
 
-    from app.services.course_service import get_instructor_courses
-
-
-
-    return get_instructor_courses(db, current_user.id)
+    return course_cache.list_instructor_courses_cached(db, current_user.id)
 
 
 

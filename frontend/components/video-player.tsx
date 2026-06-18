@@ -123,7 +123,7 @@ export function VideoPlayer({
     if (hideControlsRef.current) clearTimeout(hideControlsRef.current);
     hideControlsRef.current = setTimeout(() => {
       if (isPlayingRef.current) setControlsVisible(false);
-    }, 3000);
+    }, 1000);
   }, []);
 
   useEffect(() => {
@@ -712,9 +712,17 @@ export function VideoPlayer({
         <>
           <div
             className={cn(
+              'absolute inset-x-0 bottom-0 z-10 h-[42%] pointer-events-none video-gradient transition-opacity duration-300',
+              controlsVisible || !isPlaying ? 'opacity-100' : 'opacity-0'
+            )}
+            aria-hidden
+          />
+
+          <div
+            className={cn(
               'absolute inset-0 z-20 flex items-center justify-center gap-6 transition-opacity duration-300',
               controlsVisible || !isPlaying
-                ? 'opacity-100 bg-transparent'
+                ? 'opacity-100'
                 : 'opacity-0 pointer-events-none'
             )}
           >
@@ -746,8 +754,10 @@ export function VideoPlayer({
 
           <div
             className={cn(
-              'absolute inset-x-0 bottom-0 bg-transparent pt-6 pb-2 px-3 flex flex-col justify-end z-20 transition-opacity',
-              controlsVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
+              'absolute inset-x-0 bottom-0 z-20 pt-14 pb-2 px-3 flex flex-col justify-end transition-opacity duration-300',
+              controlsVisible || !isPlaying
+                ? 'opacity-100'
+                : 'opacity-0 pointer-events-none'
             )}
           >
             <div

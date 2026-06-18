@@ -17,6 +17,20 @@ from app.services.bunny_stream_service import get_asset_details, sync_video_titl
 from fastapi import HTTPException, status
 
 
+def _bust_course_cache(
+    course: Course | None = None,
+    *,
+    course_id: UUID | None = None,
+    instructor_id: UUID | None = None,
+) -> None:
+    from app.services.course_cache_invalidate import invalidate_course_caches
+
+    if course is not None:
+        invalidate_course_caches(course_id=course.id, instructor_id=course.instructor_id)
+        return
+    invalidate_course_caches(course_id=course_id, instructor_id=instructor_id)
+
+
 def _as_video_mode(value) -> str:
     if value is None:
         return VideoMode.SINGLE.value
@@ -105,6 +119,7 @@ def create_course(db: Session, course: CourseCreate, instructor_id: UUID) -> Cou
         db_course.slug = slugify_title(db_course.title, str(db_course.id)[:8])
     db.commit()
     db.refresh(db_course)
+    _bust_course_cache(db_course)
     return db_course
 
 
@@ -271,7 +286,9 @@ def sync_course_content(
                 db.delete(section)
 
         db.commit()
-        return get_course(db, course_id)
+        course = get_course(db, course_id)
+        _bust_course_cache(course)
+        return course
 
     if _as_video_mode(content.video_mode) == VideoMode.SINGLE.value and len(content.lessons) > 1:
         raise HTTPException(
@@ -289,7 +306,9 @@ def sync_course_content(
     _sync_lessons_in_section(db, section, content.lessons)
 
     db.commit()
-    return get_course(db, course_id)
+    course = get_course(db, course_id)
+    _bust_course_cache(course)
+    return course
 
 
 def create_course_with_content(
@@ -346,7 +365,9 @@ def reorder_course_content(
             lesson.order_index = item.order_index
 
     db.commit()
-    return get_course(db, course_id)
+    course = get_course(db, course_id)
+    _bust_course_cache(course)
+    return course
 
 
 def set_course_thumbnail(
@@ -355,7 +376,9 @@ def set_course_thumbnail(
     course = _verify_course_owner(get_course(db, course_id), instructor_id)
     course.thumbnail_url = thumbnail_url
     db.commit()
-    return get_course(db, course_id)
+    course = get_course(db, course_id)
+    _bust_course_cache(course)
+    return course
 
 
 def set_course_thumbnail_for_admin(
@@ -370,7 +393,9 @@ def set_course_thumbnail_for_admin(
         )
     course.thumbnail_url = thumbnail_url
     db.commit()
-    return get_course(db, course_id)
+    course = get_course(db, course_id)
+    _bust_course_cache(course)
+    return course
 
 
 def delete_course(
@@ -378,6 +403,9 @@ def delete_course(
 ) -> None:
     from app.services.archive_service import archive_and_delete_course
 
+    course = get_course(db, course_id)
+    if course and course.instructor_id == instructor_id:
+        _bust_course_cache(course)
     archive_and_delete_course(db, course_id, instructor_id, deleted_by)
 
 
@@ -416,6 +444,8 @@ def update_lesson(
 
     db.commit()
     db.refresh(lesson)
+    if course:
+        _bust_course_cache(course)
     return lesson
 
 
@@ -429,6 +459,8 @@ def delete_lesson(db: Session, lesson_id: UUID, instructor_id: UUID) -> None:
     _verify_course_owner(course, instructor_id)
     db.delete(lesson)
     db.commit()
+    if course:
+        _bust_course_cache(course)
 
 
 def update_course(
@@ -477,6 +509,7 @@ def update_course(
         notify_students_new_course(db, course)
         broadcast_catalog_updated(course.id)
 
+    _bust_course_cache(course)
     return course
 
 
@@ -520,6 +553,8 @@ def create_section(db: Session, section: SectionCreate) -> Section:
     db.add(db_section)
     db.commit()
     db.refresh(db_section)
+    if course:
+        _bust_course_cache(course)
     return db_section
 
 
@@ -553,6 +588,9 @@ def create_lesson(db: Session, lesson: LessonCreate) -> Lesson:
     db.add(db_lesson)
     db.commit()
     db.refresh(db_lesson)
+    course = db.query(Course).filter(Course.id == section.course_id).first()
+    if course:
+        _bust_course_cache(course)
     return db_lesson
 
 
@@ -589,4 +627,5 @@ def attach_lesson_video_asset(
     _maybe_sync_lesson_video_title(lesson)
     db.commit()
     db.refresh(lesson)
+    _bust_course_cache(course)
     return lesson

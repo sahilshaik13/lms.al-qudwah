@@ -23,6 +23,18 @@ from app.schemas.coupon import (
 from app.services.course_service import _verify_course_owner, get_course
 
 
+def _bust_coupon_course_caches(course_id: UUID | None) -> None:
+    from app.services.course_cache_invalidate import (
+        invalidate_all_published_course_caches,
+        invalidate_course_caches,
+    )
+
+    if course_id is None:
+        invalidate_all_published_course_caches()
+        return
+    invalidate_course_caches(course_id=course_id)
+
+
 def _normalize_code(code: str) -> str:
     return code.strip().upper()
 
@@ -82,6 +94,7 @@ def create_coupon(db: Session, payload: CouponCreate) -> CouponResponse:
     db.add(row)
     db.commit()
     db.refresh(row)
+    _bust_coupon_course_caches(row.course_id)
     return _coupon_response(row)
 
 
@@ -101,11 +114,15 @@ def update_coupon(db: Session, coupon_id: UUID, payload: CouponUpdate) -> Coupon
         if not course:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course not found")
 
+    previous_course_id = row.course_id
     for key, value in data.items():
         setattr(row, key, value)
 
     db.commit()
     db.refresh(row)
+    _bust_coupon_course_caches(row.course_id)
+    if previous_course_id != row.course_id:
+        _bust_coupon_course_caches(previous_course_id)
     return _coupon_response(row)
 
 
@@ -118,8 +135,10 @@ def delete_coupon(db: Session, coupon_id: UUID) -> None:
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Cannot delete a coupon that has been used",
         )
+    course_id = row.course_id
     db.delete(row)
     db.commit()
+    _bust_coupon_course_caches(course_id)
 
 
 def _course_price(course: Course) -> Decimal:

@@ -9,6 +9,7 @@ from sqlalchemy.orm import joinedload
 from app.db.base import SessionLocal
 from app.models.course import Course, Lesson, Section
 from app.services.analytics_cache_invalidate import invalidate_instructor_analytics
+from app.services.course_cache_invalidate import invalidate_course_caches
 from app.services.bunny_stream_service import (
     get_asset_details,
     map_bunny_video_status,
@@ -90,7 +91,12 @@ def process_bunny_video_webhook(payload: dict[str, Any]) -> None:
             if status_value == "ready":
                 maybe_set_course_thumbnail_from_video(db, lesson, video_id)
             if lesson.section and lesson.section.course:
-                invalidate_instructor_analytics(lesson.section.course.instructor_id)
+                course = lesson.section.course
+                invalidate_instructor_analytics(course.instructor_id)
+                invalidate_course_caches(
+                    course_id=course.id,
+                    instructor_id=course.instructor_id,
+                )
         db.commit()
     except Exception:
         db.rollback()

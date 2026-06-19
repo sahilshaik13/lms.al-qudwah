@@ -14,7 +14,6 @@ from app.schemas.auth import (
 from app.services.device_session_service import (
     DEVICE_SESSION_COOKIE,
     ensure_device_session,
-    validate_device_session,
 )
 from app.services.video_playback_lock_service import (
     claim_lock,
@@ -38,12 +37,9 @@ def _parse_session_id(request: Request) -> UUID | None:
 
 def _require_session_id(request: Request, db: Session, user: User) -> UUID:
     session_id = _parse_session_id(request)
-    session = validate_device_session(db, user.id, session_id)
-    if session:
-        return session.id
-    created = ensure_device_session(db, user.id, None, request)
+    session = ensure_device_session(db, user.id, session_id, request)
     db.commit()
-    return created.id
+    return session.id
 
 
 @router.post("/video-playback/claim", response_model=VideoPlaybackLockResponse)

@@ -126,11 +126,16 @@ def ensure_device_session(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="This device session was signed out. Please sign in again.",
             )
+        # Stale or unknown cookie — mint a fresh device session.
 
     return register_device_session(db, user_id, request)
 
 
 def validate_device_session(db: Session, user_id: UUID, session_id: UUID | None) -> UserDeviceSession | None:
+    """Return the active session, or None if the cookie is absent/unknown.
+
+    Only revoked sessions raise 401 — stale cookies are repaired on /auth/me instead.
+    """
     if not session_id:
         return None
     session = (
@@ -138,10 +143,12 @@ def validate_device_session(db: Session, user_id: UUID, session_id: UUID | None)
         .filter(UserDeviceSession.id == session_id, UserDeviceSession.user_id == user_id)
         .first()
     )
-    if not session or session.revoked_at is not None:
+    if not session:
+        return None
+    if session.revoked_at is not None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="This device session is no longer active. Please sign in again.",
+            detail="This device session was signed out. Please sign in again.",
         )
     session.last_seen_at = datetime.now(timezone.utc)
     return session

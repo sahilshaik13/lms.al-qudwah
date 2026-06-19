@@ -1,12 +1,14 @@
 from uuid import UUID
+from datetime import datetime, timezone
 
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.db.base import get_db
 from app.models.user import User
+from app.models.user_device_session import UserDeviceSession
 from app.services.auth_service import get_user_from_token
-from app.services.device_session_service import DEVICE_SESSION_COOKIE, validate_device_session
+from app.services.device_session_service import DEVICE_SESSION_COOKIE
 
 ACCESS_TOKEN_COOKIE = "access_token"
 
@@ -36,10 +38,25 @@ def get_current_user(
     raw = request.cookies.get(DEVICE_SESSION_COOKIE)
     if raw:
         try:
-            validate_device_session(db, user.id, UUID(raw))
-            db.commit()
+            session_id = UUID(raw)
         except ValueError:
-            pass
+            return user
+        session = (
+            db.query(UserDeviceSession)
+            .filter(
+                UserDeviceSession.id == session_id,
+                UserDeviceSession.user_id == user.id,
+            )
+            .first()
+        )
+        if session and session.revoked_at is not None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="This device session was signed out. Please sign in again.",
+            )
+        if session:
+            session.last_seen_at = datetime.now(timezone.utc)
+            db.commit()
     return user
 
 

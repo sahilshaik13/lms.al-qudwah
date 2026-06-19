@@ -45,6 +45,7 @@ def run_migrations() -> None:
         "ALTER TABLE courses ADD COLUMN IF NOT EXISTS category TEXT",
         "ALTER TABLE courses ADD COLUMN IF NOT EXISTS level TEXT DEFAULT 'beginner'",
         "ALTER TABLE courses ADD COLUMN IF NOT EXISTS total_students INTEGER DEFAULT 0",
+        "ALTER TABLE courses ADD COLUMN IF NOT EXISTS show_on_website BOOLEAN DEFAULT FALSE",
         "ALTER TABLE courses ALTER COLUMN price DROP DEFAULT",
         "UPDATE courses SET price = NULL WHERE price = 0",
         "ALTER TABLE lessons ADD COLUMN IF NOT EXISTS video_provider TEXT DEFAULT 'bunny'",

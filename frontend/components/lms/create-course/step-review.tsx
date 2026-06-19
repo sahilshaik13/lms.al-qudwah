@@ -24,6 +24,8 @@ interface StepReviewProps {
   curriculum: CourseCurriculumDraft;
   publishImmediately: boolean;
   onPublishImmediatelyChange: (v: boolean) => void;
+  showOnWebsite: boolean;
+  onShowOnWebsiteChange: (v: boolean) => void;
   onBack: () => void;
   onSubmit: () => void;
   loading?: boolean;
@@ -51,6 +53,8 @@ export function StepReview({
   curriculum,
   publishImmediately,
   onPublishImmediatelyChange,
+  showOnWebsite,
+  onShowOnWebsiteChange,
   onBack,
   onSubmit,
   loading = false,
@@ -183,6 +187,28 @@ export function StepReview({
               checked={publishImmediately}
               disabled={loading}
               onChange={(e) => onPublishImmediatelyChange(e.target.checked)}
+            />
+            <div className="w-11 h-6 bg-surface-container-highest rounded-full peer peer-checked:after:translate-x-full peer-disabled:opacity-50 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all border border-[#262626] peer-checked:bg-primary peer-disabled:peer-checked:bg-primary/50" />
+          </label>
+        </div>
+        <div className="flex items-center justify-between p-4 bg-surface-container border border-[#262626] rounded-lg">
+          <div className="flex flex-col">
+            <span className="font-text-base text-text-base text-on-surface">Show on Website</span>
+            <span className="font-text-xs text-text-xs text-on-surface-variant">
+              Display this course in the Al-Qudwah website classes section (published courses only)
+            </span>
+          </div>
+          <label
+            className={`relative inline-flex items-center ${
+              loading ? 'cursor-not-allowed' : 'cursor-pointer'
+            }`}
+          >
+            <input
+              type="checkbox"
+              className="sr-only peer"
+              checked={showOnWebsite}
+              disabled={loading}
+              onChange={(e) => onShowOnWebsiteChange(e.target.checked)}
             />
             <div className="w-11 h-6 bg-surface-container-highest rounded-full peer peer-checked:after:translate-x-full peer-disabled:opacity-50 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all border border-[#262626] peer-checked:bg-primary peer-disabled:peer-checked:bg-primary/50" />
           </label>

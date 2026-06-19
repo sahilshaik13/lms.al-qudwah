@@ -58,9 +58,15 @@ app.add_middleware(RateLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        settings.FRONTEND_URL.rstrip("/"),
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
+        origin
+        for origin in [
+            settings.FRONTEND_URL.rstrip("/"),
+            (settings.WEBSITE_URL or "").rstrip("/") or None,
+            "http://localhost:3000",
+            "http://127.0.0.1:3000",
+            "http://localhost:3001",
+        ]
+        if origin
     ],
     allow_origin_regex=CORS_ORIGIN_REGEX,
     allow_credentials=True,

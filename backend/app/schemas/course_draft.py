@@ -20,6 +20,7 @@ class CourseCreateDraft(BaseModel):
     enrollmentType: Literal["free", "paid"] = "free"
     step: Literal[1, 2, 3] = 1
     publishImmediately: bool = False
+    showOnWebsite: bool = False
     curriculum: dict[str, Any] = Field(default_factory=dict)
     thumbnailUrl: Optional[str] = None
     thumbnailDataUrl: Optional[str] = None

@@ -121,6 +121,7 @@ docker run -p 8000:8000 --env-file .env lms-backend
 
 ### Courses (Public)
 - `GET /api/v1/courses/public` - List all published courses
+- `GET /api/v1/courses/public/website` - List published courses visible on the marketing website
 - `GET /api/v1/courses/public/{id}` - Get course details with sections/lessons
 
 ### Courses (Admin - requires JWT)

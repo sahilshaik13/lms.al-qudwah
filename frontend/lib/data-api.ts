@@ -394,6 +394,7 @@ export async function createCourse(courseData: {
   is_subscription?: boolean;
   thumbnail_url?: string;
   video_mode?: "single" | "playlist" | "module";
+  show_on_website?: boolean;
 }): Promise<Course> {
   const course = await apiFetch<Course>("/courses/admin", {
     method: "POST",
@@ -411,6 +412,7 @@ export async function createCourseWithContent(payload: {
   is_subscription?: boolean;
   thumbnail_url?: string;
   video_mode?: "single" | "playlist" | "module";
+  show_on_website?: boolean;
   content: CourseContentPayload;
 }): Promise<Course> {
   return apiFetch<Course>("/courses/admin/with-content", {
@@ -431,6 +433,7 @@ export async function updateCourse(
     thumbnail_url?: string;
     video_mode?: "single" | "playlist" | "module";
     status?: "draft" | "published";
+    show_on_website?: boolean;
   }
 ): Promise<Course> {
   return apiFetch<Course>(`/courses/admin/${courseId}`, {

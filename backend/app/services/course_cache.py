@@ -14,11 +14,12 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.redis_client import get_redis
 from app.models.course import Course, CourseStatus
-from app.schemas.course import CourseListResponse, CoursePublicDetailResponse
+from app.schemas.course import CourseListResponse, CoursePublicDetailResponse, WebsiteCourseListItem
 from app.services.course_service import (
     get_courses,
     get_instructor_courses,
     get_published_course,
+    get_website_courses,
     search_published_courses,
 )
 from app.services.coupon_service import list_available_coupons_for_course
@@ -87,11 +88,33 @@ def _get_or_set_course_list(
     return [CourseListResponse.model_validate(course) for course in courses]
 
 
+def _website_courses_to_payload(courses: List[Course]) -> list[dict]:
+    return [
+        WebsiteCourseListItem.model_validate(course).model_dump(mode="json")
+        for course in courses
+    ]
+
+
 def list_published_courses_cached(db: Session) -> List[CourseListResponse]:
     return _get_or_set_course_list(
         _key("published", "list"),
         lambda: get_courses(db, status=CourseStatus.PUBLISHED),
     )
+
+
+def list_website_courses_cached(db: Session) -> List[WebsiteCourseListItem]:
+    key = _key("published", "website")
+    cached = _get_json(key)
+    if cached is not None:
+        try:
+            return [WebsiteCourseListItem.model_validate(item) for item in cached]
+        except Exception:
+            pass
+
+    courses = get_website_courses(db)
+    payload = _website_courses_to_payload(courses)
+    _set_json(key, payload, settings.REDIS_CACHE_TTL_SECONDS)
+    return [WebsiteCourseListItem.model_validate(course) for course in courses]
 
 
 def search_published_courses_cached(db: Session, query_text: str) -> List[CourseListResponse]:

@@ -16,6 +16,7 @@ export interface CreateCourseDraft {
   enrollmentType: 'free' | 'paid';
   step: 1 | 2 | 3;
   publishImmediately: boolean;
+  showOnWebsite: boolean;
   curriculum: CourseCurriculumDraft;
   thumbnailUrl?: string | null;
   thumbnailDataUrl?: string | null;

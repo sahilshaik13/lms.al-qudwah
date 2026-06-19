@@ -46,6 +46,18 @@ def get_courses(db: Session, status: Optional[CourseStatus] = None) -> List[Cour
     return query.order_by(Course.created_at.desc()).all()
 
 
+def get_website_courses(db: Session) -> List[Course]:
+    return (
+        db.query(Course)
+        .filter(
+            Course.status == CourseStatus.PUBLISHED.value,
+            Course.show_on_website.is_(True),
+        )
+        .order_by(Course.created_at.desc())
+        .all()
+    )
+
+
 def search_published_courses(db: Session, query_text: str, limit: int = 50) -> List[Course]:
     term = (query_text or "").strip()
     if not term:
@@ -111,6 +123,7 @@ def create_course(db: Session, course: CourseCreate, instructor_id: UUID) -> Cou
         is_subscription=course.is_subscription,
         thumbnail_url=course.thumbnail_url,
         status=CourseStatus.DRAFT.value,
+        show_on_website=bool(getattr(course, "show_on_website", False)),
         video_mode=_as_video_mode(getattr(course, "video_mode", VideoMode.SINGLE)),
     )
     db.add(db_course)

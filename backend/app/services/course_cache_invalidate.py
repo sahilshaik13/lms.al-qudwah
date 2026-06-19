@@ -42,6 +42,7 @@ def invalidate_course_caches(
 
     try:
         _delete_keys(client, f"{CACHE_PREFIX}:published:list")
+        _delete_keys(client, f"{CACHE_PREFIX}:published:website")
         _scan_delete(client, f"{CACHE_PREFIX}:published:search:*")
         if course_id is not None:
             _delete_keys(client, f"{CACHE_PREFIX}:published:detail:{course_id}")
@@ -64,6 +65,7 @@ def invalidate_all_published_course_caches() -> None:
 
     try:
         _delete_keys(client, f"{CACHE_PREFIX}:published:list")
+        _delete_keys(client, f"{CACHE_PREFIX}:published:website")
         _scan_delete(client, f"{CACHE_PREFIX}:published:search:*")
         _scan_delete(client, f"{CACHE_PREFIX}:published:detail:*")
     except Exception as exc:

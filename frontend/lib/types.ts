@@ -37,6 +37,7 @@ export interface Course {
   is_subscription: boolean;
   thumbnail_url: string;
   status: 'draft' | 'published';
+  show_on_website?: boolean;
   video_mode?: VideoMode;
   created_at: string;
   updated_at: string;

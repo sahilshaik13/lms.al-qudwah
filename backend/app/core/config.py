@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
 
     FRONTEND_URL: str = "http://localhost:3000"
+    WEBSITE_URL: Optional[str] = None
 
     # Auth cookies (httpOnly access + refresh tokens)
     COOKIE_SECURE: bool = True

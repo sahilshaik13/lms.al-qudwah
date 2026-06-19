@@ -37,6 +37,8 @@ from app.schemas.course import (
 
     CoursePublicDetailResponse,
 
+    WebsiteCourseListItem,
+
     CourseContentInput,
     CourseContentReorderInput,
 
@@ -205,6 +207,12 @@ def _coerce_video_status(value: str | int | None) -> str:
 def list_published_courses(db: Session = Depends(get_db)):
 
     return course_cache.list_published_courses_cached(db)
+
+
+@router.get("/public/website", response_model=List[WebsiteCourseListItem])
+def list_website_courses(db: Session = Depends(get_db)):
+    """Published courses flagged for display on the marketing website."""
+    return course_cache.list_website_courses_cached(db)
 
 
 @router.get("/public/search", response_model=List[CourseListResponse])

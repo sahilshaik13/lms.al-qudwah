@@ -92,6 +92,8 @@ class Course(Base):
 
     status = Column(String(20), default=CourseStatus.DRAFT.value, nullable=False)
 
+    show_on_website = Column(Boolean, default=False, nullable=False)
+
     total_students = Column(Integer, default=0)
 
     video_mode = Column(String(20), default=VideoMode.SINGLE.value, nullable=False)

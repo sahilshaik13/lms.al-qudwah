@@ -62,6 +62,7 @@ export default function CreateCoursePage() {
   const [enrollmentType, setEnrollmentType] = useState<EnrollmentType>('free');
   const [price, setPrice] = useState('');
   const [publishImmediately, setPublishImmediately] = useState(true);
+  const [showOnWebsite, setShowOnWebsite] = useState(false);
   const [thumbnailFile, setThumbnailFile] = useState<File | null>(null);
   const [thumbnailUrl, setThumbnailUrl] = useState<string | null>(null);
   const [thumbnailDataUrl, setThumbnailDataUrl] = useState<string | null>(null);
@@ -94,6 +95,7 @@ export default function CreateCoursePage() {
     setEnrollmentType(saved.enrollmentType ?? 'free');
     setStep(saved.step ?? 1);
     setPublishImmediately(saved.publishImmediately ?? false);
+    setShowOnWebsite(saved.showOnWebsite ?? false);
     setCurriculum(saved.curriculum);
     setDraftRestored(true);
 
@@ -179,6 +181,7 @@ export default function CreateCoursePage() {
         enrollmentType,
         step,
         publishImmediately,
+        showOnWebsite,
         curriculum,
         thumbnailUrl,
         thumbnailDataUrl,
@@ -199,6 +202,7 @@ export default function CreateCoursePage() {
     enrollmentType,
     step,
     publishImmediately,
+    showOnWebsite,
     curriculum,
     thumbnailUrl,
     thumbnailDataUrl,
@@ -328,6 +332,8 @@ export default function CreateCoursePage() {
       } else if (thumbnailUrl && !course.thumbnail_url) {
         course = await updateCourse(course.id, { thumbnail_url: thumbnailUrl });
       }
+
+      course = await updateCourse(course.id, { show_on_website: showOnWebsite });
 
       if (publishImmediately) {
         course = await publishCourse(course.id);
@@ -476,6 +482,10 @@ export default function CreateCoursePage() {
             publishImmediately={publishImmediately}
             onPublishImmediatelyChange={(value) => {
               if (!loading) setPublishImmediately(value);
+            }}
+            showOnWebsite={showOnWebsite}
+            onShowOnWebsiteChange={(value) => {
+              if (!loading) setShowOnWebsite(value);
             }}
             error={error}
             loading={loading}

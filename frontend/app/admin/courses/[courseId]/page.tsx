@@ -86,6 +86,7 @@ export default function AdminCourseEditPage(_props: PageProps) {
   const [category, setCategory] = useState('');
   const [level, setLevel] = useState('');
   const [enrollmentType, setEnrollmentType] = useState<EnrollmentType>('free');
+  const [showOnWebsite, setShowOnWebsite] = useState(false);
 
   const [savingDetails, setSavingDetails] = useState(false);
   const [uploadingThumbnail, setUploadingThumbnail] = useState(false);
@@ -107,6 +108,7 @@ export default function AdminCourseEditPage(_props: PageProps) {
     const priceInput = formatPriceForInput(data.price);
     const parsed = priceInput ? parsePriceForApi(priceInput) : null;
     setEnrollmentType(parsed != null && Number(parsed) > 0 ? 'paid' : 'free');
+    setShowOnWebsite(Boolean(data.show_on_website));
     setCurriculum((prev) => {
       const serverDraft = courseToCurriculumDraft(data);
       if (!options?.preserveContent) {
@@ -284,6 +286,30 @@ export default function AdminCourseEditPage(_props: PageProps) {
     }
   };
 
+  const handleToggleWebsiteVisibility = async () => {
+    if (!course) return;
+    const next = !showOnWebsite;
+    setSavingStatus(true);
+    setError('');
+    setSuccess('');
+    try {
+      const updated = await updateCourse(course.id, { show_on_website: next });
+      setShowOnWebsite(Boolean(updated.show_on_website));
+      applyCourse(updated, { preserveContent: true });
+      invalidateAdminCoursesCache(course.instructor_id);
+      invalidatePublicCoursesCache();
+      setSuccess(
+        next
+          ? 'Course is now visible on the marketing website.'
+          : 'Course hidden from the marketing website.'
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update website visibility');
+    } finally {
+      setSavingStatus(false);
+    }
+  };
+
   const handleUnpublish = async () => {
     if (!course) return;
     setSavingStatus(true);
@@ -389,6 +415,19 @@ export default function AdminCourseEditPage(_props: PageProps) {
               Unpublish
             </Button>
           )}
+          <Button
+            size="sm"
+            variant={showOnWebsite ? 'default' : 'outline'}
+            onClick={() => void handleToggleWebsiteVisibility()}
+            disabled={savingStatus || course.status !== 'published'}
+            title={
+              course.status !== 'published'
+                ? 'Publish the course before showing it on the website'
+                : undefined
+            }
+          >
+            {showOnWebsite ? 'On Website' : 'Show on Website'}
+          </Button>
           <Button size="sm" variant="outline" asChild>
             <Link href={`/admin/courses/${courseId}/students`}>
               Students
@@ -509,13 +548,30 @@ export default function AdminCourseEditPage(_props: PageProps) {
             curriculum={curriculum}
             publishImmediately={course.status === 'published'}
             onPublishImmediatelyChange={() => undefined}
+            showOnWebsite={showOnWebsite}
+            onShowOnWebsiteChange={(value) => {
+              if (!savingStatus) setShowOnWebsite(value);
+            }}
             error={error}
             loading={savingStatus}
             onBack={() => {
               setError('');
               setStep(2);
             }}
-            onSubmit={() => router.push('/admin/courses')}
+            onSubmit={async () => {
+              setSavingStatus(true);
+              setError('');
+              try {
+                await updateCourse(course.id, { show_on_website: showOnWebsite });
+                invalidateAdminCoursesCache(course.instructor_id);
+                invalidatePublicCoursesCache();
+                router.push('/admin/courses');
+              } catch (err) {
+                setError(err instanceof Error ? err.message : 'Failed to save visibility');
+              } finally {
+                setSavingStatus(false);
+              }
+            }}
             submitLabel="Save & finish"
           />
         )}

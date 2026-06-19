@@ -165,6 +165,7 @@ class CourseBase(BaseModel):
     price: Optional[Decimal] = None
     is_subscription: bool = False
     thumbnail_url: Optional[str] = None
+    show_on_website: bool = False
 
     @field_validator("category", "level", mode="before")
     @classmethod
@@ -204,6 +205,7 @@ class CourseUpdate(BaseModel):
     thumbnail_url: Optional[str] = None
     status: Optional[CourseStatus] = None
     video_mode: Optional[VideoMode] = None
+    show_on_website: Optional[bool] = None
 
     @field_validator("category", "level", mode="before")
     @classmethod
@@ -243,6 +245,15 @@ class CourseListResponse(CourseBase):
     video_mode: VideoMode = VideoMode.SINGLE
     created_at: datetime
     updated_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class WebsiteCourseListItem(BaseModel):
+    id: UUID
+    title: str
+    thumbnail_url: Optional[str] = None
 
     class Config:
         from_attributes = True

@@ -98,7 +98,7 @@ export function StepDetails({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-grid">
           <div className="form-field">
             <label className="form-label" htmlFor="category">
-              Academic Category
+              Academic Category <span className="text-on-surface-variant font-normal">(optional)</span>
             </label>
             <StitchSelect
               id="category"

@@ -100,7 +100,7 @@ function CourseCatalogCard({
 }: CourseCatalogCardProps) {
   const thumbnailUrl = normalizeThumbnailUrl(course.thumbnail_url);
   const imgSrc = thumbnailUrl || PLACEHOLDER_IMAGES[index % PLACEHOLDER_IMAGES.length];
-  const category = resolveCourseCategory(course, index);
+  const category = resolveCourseCategory(course);
   const priceLabel = isFreePrice(course.price)
     ? 'Free'
     : course.is_subscription
@@ -143,11 +143,13 @@ function CourseCatalogCard({
               />
             </>
           )}
-          <div className="absolute top-3 left-3 bg-surface-container-lowest/80 backdrop-blur-md border border-surface-variant rounded px-2 py-1 flex items-center gap-1">
-            <span className="font-text-mono text-text-mono text-secondary uppercase text-[10px] leading-tight line-clamp-2 max-w-[10rem]">
-              {category.label}
-            </span>
-          </div>
+          {category ? (
+            <div className="absolute top-3 left-3 bg-surface-container-lowest/80 backdrop-blur-md border border-surface-variant rounded px-2 py-1 flex items-center gap-1">
+              <span className="font-text-mono text-text-mono text-secondary uppercase text-[10px] leading-tight line-clamp-2 max-w-[10rem]">
+                {category.label}
+              </span>
+            </div>
+          ) : null}
           {variant === 'admin' && <CourseStatusBadge status={course.status} />}
           {variant === 'student' && isEnrolled && (
             <span className="absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/15 px-3 py-1.5 text-[11px] font-semibold text-primary backdrop-blur-sm">
@@ -306,7 +308,7 @@ export function CourseCatalogView({
   const searched = searchTerm.trim() ? (searchResults ?? []) : baseCourses;
   const filteredCourses = useMemo(() => {
     const filtered = searched.filter((course, index) => {
-      if (!courseMatchesCategory(course, activeCategory, index)) return false;
+      if (!courseMatchesCategory(course, activeCategory)) return false;
       if (levelFilter !== 'all' && (course.level ?? 'beginner') !== levelFilter) {
         return false;
       }

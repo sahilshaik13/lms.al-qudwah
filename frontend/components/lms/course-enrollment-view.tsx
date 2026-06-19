@@ -196,8 +196,8 @@ export function CourseEnrollmentView({
   const moduleCount = sections.length;
   const videoDuration = formatVideoContentDuration(sections);
   const hasQuizzes = sections.some((s) => s.has_quiz);
-  const category = resolveCourseCategory(course, 0);
-  const categoryAr = categoryArabic(category.id);
+  const category = resolveCourseCategory(course);
+  const categoryAr = category ? categoryArabic(category.id) : null;
   const thumbnailUrl = normalizeThumbnailUrl(course.thumbnail_url);
   const heroImage = thumbnailUrl || STITCH_IMAGES.enrollmentHero;
 
@@ -277,9 +277,11 @@ export function CourseEnrollmentView({
               />
               <div className="absolute bottom-0 left-0 z-20 w-full p-6 md:p-8">
                 <div className="mb-4 flex flex-wrap gap-2">
-                  <span className="rounded-full border border-secondary/20 bg-surface-variant/80 px-3 py-1 font-text-mono text-text-mono text-secondary backdrop-blur">
-                    {category.label.split('(')[0].trim().toUpperCase() || 'COURSE'}
-                  </span>
+                  {category ? (
+                    <span className="rounded-full border border-secondary/20 bg-surface-variant/80 px-3 py-1 font-text-mono text-text-mono text-secondary backdrop-blur">
+                      {category.label.split('(')[0].trim().toUpperCase()}
+                    </span>
+                  ) : null}
                   <span className="flex items-center gap-1 rounded-full border border-surface-variant bg-surface-variant/80 px-3 py-1 font-text-xs text-text-xs text-on-surface-variant backdrop-blur">
                     <MaterialIcon name="schedule" size={14} />
                     {moduleCount} Module{moduleCount === 1 ? '' : 's'} · {totalLessons} Lesson

@@ -22,43 +22,35 @@ export const CATEGORY_KEYWORDS: Record<CourseCategoryValue, string[]> = {
   seerah: ['seerah', 'history', 'prophet', 'سيرة', 'نبوية'],
 };
 
+export function normalizeCourseCategory(
+  category: string | null | undefined
+): string | undefined {
+  const trimmed = category?.trim();
+  return trimmed || undefined;
+}
+
 export function categoryLabel(value: string | null | undefined): string {
   if (!value) return '';
   return COURSE_CATEGORIES.find((c) => c.value === value)?.label ?? value;
 }
 
 export function resolveCourseCategory(
-  course: { title: string; description?: string | null; category?: string | null },
-  index: number
-): { id: string; label: string } {
+  course: { title: string; description?: string | null; category?: string | null }
+): { id: string; label: string } | null {
   const stored = course.category?.trim();
-  if (stored) {
-    return { id: stored, label: categoryLabel(stored) || stored };
-  }
+  if (!stored) return null;
 
-  const haystack = `${course.title} ${course.description ?? ''}`.toLowerCase();
-  for (const cat of COURSE_CATEGORIES) {
-    const keywords = CATEGORY_KEYWORDS[cat.value] ?? [];
-    if (keywords.some((kw) => haystack.includes(kw.toLowerCase()))) {
-      return { id: cat.value, label: cat.label };
-    }
-  }
-
-  const fallback = COURSE_CATEGORIES[index % COURSE_CATEGORIES.length];
-  return { id: fallback.value, label: fallback.label };
+  return { id: stored, label: categoryLabel(stored) || stored };
 }
 
 export function courseMatchesCategory(
   course: { title: string; description?: string | null; category?: string | null },
-  categoryId: string,
-  index: number
+  categoryId: string
 ): boolean {
   if (categoryId === 'all') return true;
-  if (course.category?.trim() === categoryId) return true;
 
-  const haystack = `${course.title} ${course.description ?? ''}`.toLowerCase();
-  const keywords = CATEGORY_KEYWORDS[categoryId as CourseCategoryValue] ?? [];
-  if (keywords.some((kw) => haystack.includes(kw.toLowerCase()))) return true;
+  const stored = course.category?.trim();
+  if (stored) return stored === categoryId;
 
-  return resolveCourseCategory(course, index).id === categoryId;
+  return false;
 }

@@ -57,6 +57,7 @@ import { invalidateAdminAnalyticsCache } from '@/lib/admin-analytics-cache';
 import { invalidateArchivesCache } from '@/lib/archives-cache';
 import { Course } from '@/lib/types';
 import { formatPriceForInput, parsePriceForApi } from '@/lib/price';
+import { normalizeCourseCategory } from '@/lib/course-categories';
 import { validateThumbnailFile } from '@/lib/thumbnail-validation';
 import { useSupabaseRealtimeToken } from '@/hooks/use-supabase-realtime-token';
 
@@ -250,7 +251,7 @@ export default function AdminCourseEditPage(_props: PageProps) {
         title: title.trim(),
         description: description.trim() || undefined,
         price: parsePriceForApi(enrollmentType === 'paid' ? price : ''),
-        category: category || undefined,
+        category: normalizeCourseCategory(category),
         level: level || undefined,
         video_mode: 'module',
       });

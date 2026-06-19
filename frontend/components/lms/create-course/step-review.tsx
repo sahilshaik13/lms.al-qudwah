@@ -78,7 +78,9 @@ export function StepReview({
     ? 'Free'
     : `$${formatPriceDisplay(parsedPrice ?? 0)}`;
 
-  const categoryLabel = COURSE_CATEGORIES.find((c) => c.value === category)?.label ?? category;
+  const categoryLabel = category
+    ? COURSE_CATEGORIES.find((c) => c.value === category)?.label
+    : undefined;
   const levelLabel = COURSE_LEVELS.find((l) => l.value === level)?.label ?? level;
 
   return (

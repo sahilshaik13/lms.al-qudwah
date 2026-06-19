@@ -166,6 +166,16 @@ class CourseBase(BaseModel):
     is_subscription: bool = False
     thumbnail_url: Optional[str] = None
 
+    @field_validator("category", "level", mode="before")
+    @classmethod
+    def normalize_optional_text(cls, value: Any) -> Optional[str]:
+        if value is None:
+            return None
+        if isinstance(value, str):
+            stripped = value.strip()
+            return stripped or None
+        return value
+
     @field_validator("price", mode="before")
     @classmethod
     def validate_price(cls, value: Any) -> Optional[Decimal]:
@@ -194,6 +204,16 @@ class CourseUpdate(BaseModel):
     thumbnail_url: Optional[str] = None
     status: Optional[CourseStatus] = None
     video_mode: Optional[VideoMode] = None
+
+    @field_validator("category", "level", mode="before")
+    @classmethod
+    def normalize_optional_text(cls, value: Any) -> Optional[str]:
+        if value is None:
+            return None
+        if isinstance(value, str):
+            stripped = value.strip()
+            return stripped or None
+        return value
 
     @field_validator("price", mode="before")
     @classmethod

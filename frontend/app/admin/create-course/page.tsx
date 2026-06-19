@@ -36,6 +36,7 @@ import { validateThumbnailFile } from '@/lib/thumbnail-validation';
 import { invalidateAdminCoursesCache, invalidatePublicCoursesCache } from '@/lib/courses-supabase';
 import { invalidateAdminAnalyticsCache } from '@/lib/admin-analytics-cache';
 import { parsePriceForApi } from '@/lib/price';
+import { normalizeCourseCategory } from '@/lib/course-categories';
 import {
   clearCreateCourseDraft,
   dataUrlToFile,
@@ -279,7 +280,7 @@ export default function CreateCoursePage() {
     const course = await createCourse({
       title: title.trim(),
       description: description.trim() || undefined,
-      category: category || undefined,
+      category: normalizeCourseCategory(category),
       level: level || undefined,
       price: parsedPrice,
       video_mode: 'module',
@@ -309,7 +310,7 @@ export default function CreateCoursePage() {
         : await createCourseWithContent({
             title: title.trim(),
             description: description.trim() || undefined,
-            category: category || undefined,
+            category: normalizeCourseCategory(category),
             level: level || undefined,
             price: parsedPrice,
             video_mode: 'module',

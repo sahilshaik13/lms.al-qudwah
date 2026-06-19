@@ -251,7 +251,7 @@ export function ModuleCurriculumEditor({
   ) =>
     saveErrors.find((err) => {
       if (err.type !== type) return false;
-      if (type === 'quiz') return err.moduleId === target?.moduleId || !target?.moduleId;
+      if (err.type === 'quiz') return err.moduleId === target?.moduleId || !target?.moduleId;
       if ('lessonId' in err) return err.lessonId === target?.lessonId;
       return false;
     })?.message;

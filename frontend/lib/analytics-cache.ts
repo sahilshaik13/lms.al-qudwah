@@ -172,33 +172,15 @@ export function subscribeToAnalyticsRealtime(
   const lessonFilter = options.lessonId ? `lesson_id=eq.${options.lessonId}` : undefined;
 
   if (lessonFilter) {
-    channel = channel
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'progress', filter: lessonFilter },
-        () => onChange()
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'lesson_reactions', filter: lessonFilter },
-        () => onChange()
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'lesson_comments', filter: lessonFilter },
-        () => onChange()
-      );
+    channel = channel.on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'progress', filter: lessonFilter },
+      () => onChange()
+    );
   } else {
-    channel = channel
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'progress' }, () =>
-        onChange()
-      )
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'lesson_reactions' }, () =>
-        onChange()
-      )
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'lesson_comments' }, () =>
-        onChange()
-      );
+    channel = channel.on('postgres_changes', { event: '*', schema: 'public', table: 'progress' }, () =>
+      onChange()
+    );
   }
 
   channel = channel

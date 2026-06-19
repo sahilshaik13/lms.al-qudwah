@@ -11,7 +11,7 @@ import {
 } from 'recharts';
 import { Card } from '@/components/ui/card';
 import { LessonAnalytics } from '@/lib/types';
-import { ThumbsDown, ThumbsUp, MessageSquare, Users, Clock, CheckCircle2 } from 'lucide-react';
+import { Users, Clock, CheckCircle2 } from 'lucide-react';
 import { AnalyticsTimeseriesSection } from '@/components/analytics-timeseries-section';
 
 function formatDuration(seconds: number): string {
@@ -144,33 +144,6 @@ export function LessonAnalyticsPanel({
             </div>
           </div>
         </Card>
-        <Card className="p-4">
-          <div className="flex items-center gap-3">
-            <ThumbsUp className="h-5 w-5 text-green-600" />
-            <div>
-              <p className="text-sm text-muted-foreground">Likes</p>
-              <p className="text-2xl font-bold">{analytics.likes}</p>
-            </div>
-          </div>
-        </Card>
-        <Card className="p-4">
-          <div className="flex items-center gap-3">
-            <ThumbsDown className="h-5 w-5 text-red-600" />
-            <div>
-              <p className="text-sm text-muted-foreground">Dislikes</p>
-              <p className="text-2xl font-bold">{analytics.dislikes}</p>
-            </div>
-          </div>
-        </Card>
-        <Card className="p-4">
-          <div className="flex items-center gap-3">
-            <MessageSquare className="h-5 w-5 text-blue-600" />
-            <div>
-              <p className="text-sm text-muted-foreground">Comments</p>
-              <p className="text-2xl font-bold">{analytics.comments_count}</p>
-            </div>
-          </div>
-        </Card>
       </div>
 
       <Card className="p-6">
@@ -275,27 +248,6 @@ export function LessonAnalyticsPanel({
               </div>
             )}
           </div>
-        )}
-      </Card>
-
-      <Card className="p-6">
-        <h3 className="mb-4 text-lg font-semibold">Comments</h3>
-        {analytics.comments.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No comments yet.</p>
-        ) : (
-          <ul className="space-y-4">
-            {analytics.comments.map((comment) => (
-              <li key={comment.id} className="border-b border-border pb-4 last:border-0 last:pb-0">
-                <div className="mb-1 flex items-center justify-between gap-2">
-                  <span className="font-medium">{comment.user_name}</span>
-                  <span className="text-xs text-muted-foreground">
-                    {new Date(comment.created_at).toLocaleString()}
-                  </span>
-                </div>
-                <p className="text-sm text-muted-foreground">{comment.body}</p>
-              </li>
-            ))}
-          </ul>
         )}
       </Card>
 

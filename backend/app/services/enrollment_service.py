@@ -5,7 +5,7 @@ from uuid import UUID
 from datetime import datetime, timezone
 from decimal import Decimal
 from app.models.enrollment import Enrollment, Progress, EnrollmentStatus
-from app.models.course import Course, Lesson, Section
+from app.models.course import Course, Lesson, Section, CourseStatus
 from app.schemas.enrollment import EnrollmentCreate, ProgressCreate
 from app.services.analytics_cache_invalidate import invalidate_for_course
 from app.services.quiz_service import all_course_quizzes_passed, student_can_complete_lesson
@@ -137,12 +137,16 @@ def create_enrollment(
             detail="Already enrolled in this course",
         )
 
-    # Check if course exists and is published
     course = db.query(Course).filter(Course.id == course_id).first()
     if not course:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Course not found",
+        )
+    if course.status != CourseStatus.PUBLISHED.value:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Course is not available for enrollment",
         )
 
     from app.services.coupon_service import resolve_enrollment_price

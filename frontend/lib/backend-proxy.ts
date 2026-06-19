@@ -24,16 +24,62 @@ export function getBackendOrigin(): string {
   return backend.replace(/\/$/, '');
 }
 
-function appendSetCookies(from: Response, to: NextResponse): void {
-  if (typeof from.headers.getSetCookie === 'function') {
-    for (const header of from.headers.getSetCookie()) {
-      to.headers.append('Set-Cookie', header);
-    }
-    return;
+/**
+ * Parse a raw Set-Cookie string into name, value and options so we can
+ * call NextResponse.cookies.set() — which serialises each cookie correctly
+ * and avoids Next.js accidentally joining multiple Set-Cookie values with
+ * a comma (which breaks the browser's cookie parser).
+ */
+function parseSetCookieString(cookieString: string) {
+  const parts = cookieString.split(';').map((p) => p.trim());
+  const [nameValue, ...optionsParts] = parts;
+  const eqIdx = nameValue.indexOf('=');
+  const name = eqIdx === -1 ? nameValue : nameValue.slice(0, eqIdx);
+  const value = eqIdx === -1 ? '' : nameValue.slice(eqIdx + 1);
+
+  const options: {
+    maxAge?: number;
+    domain?: string;
+    path?: string;
+    expires?: Date;
+    httpOnly?: boolean;
+    secure?: boolean;
+    sameSite?: 'strict' | 'lax' | 'none';
+  } = {};
+
+  for (const part of optionsParts) {
+    const eIdx = part.indexOf('=');
+    const key = (eIdx === -1 ? part : part.slice(0, eIdx)).toLowerCase().trim();
+    const val = eIdx === -1 ? '' : part.slice(eIdx + 1).trim();
+
+    if (key === 'max-age') options.maxAge = parseInt(val, 10);
+    else if (key === 'domain') options.domain = val;
+    else if (key === 'path') options.path = val;
+    else if (key === 'expires') options.expires = new Date(val);
+    else if (key === 'httponly') options.httpOnly = true;
+    else if (key === 'secure') options.secure = true;
+    else if (key === 'samesite')
+      options.sameSite = val.toLowerCase() as 'strict' | 'lax' | 'none';
   }
-  const single = from.headers.get('set-cookie');
-  if (single) {
-    to.headers.append('Set-Cookie', single);
+
+  return { name, value, options };
+}
+
+function appendSetCookies(from: Response, to: NextResponse): void {
+  const setCookies =
+    typeof from.headers.getSetCookie === 'function'
+      ? from.headers.getSetCookie()
+      : ([from.headers.get('set-cookie')].filter(Boolean) as string[]);
+
+  for (const cookieStr of setCookies) {
+    if (!cookieStr) continue;
+    try {
+      const { name, value, options } = parseSetCookieString(cookieStr);
+      to.cookies.set(name, value, options);
+    } catch {
+      // Fallback: forward raw header (may be joined, but better than dropping)
+      to.headers.append('Set-Cookie', cookieStr);
+    }
   }
 }
 

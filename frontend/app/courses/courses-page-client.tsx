@@ -55,9 +55,10 @@ export function CoursesPageClient() {
   );
 
   const panelOpen = Boolean(enrollCourseId);
+  const signInReturnPath = enrollCourseId ? `/courses?enroll=${enrollCourseId}` : undefined;
 
   return (
-    <StudentShell activeNav="/courses">
+    <StudentShell activeNav="/courses" signInReturnPath={signInReturnPath}>
       <CourseCatalogView
         variant="student"
         courses={courses}

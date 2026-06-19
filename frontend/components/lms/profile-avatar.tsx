@@ -5,11 +5,12 @@ import Image from 'next/image';
 import { profileInitials, profileSvgToDataUrl } from '@/lib/profile-picture-svg';
 import { cn } from '@/lib/utils';
 
-type ProfileAvatarSize = 'xs' | 'sm' | 'md' | 'lg';
+type ProfileAvatarSize = 'xs' | 'sm' | 'header' | 'md' | 'lg';
 
 const SIZE_CLASSES: Record<ProfileAvatarSize, string> = {
   xs: 'size-7 text-[10px]',
   sm: 'size-8 text-[10px]',
+  header: 'size-9 text-[10px]',
   md: 'size-12 text-xs',
   lg: 'size-24 text-sm',
 };
@@ -17,6 +18,7 @@ const SIZE_CLASSES: Record<ProfileAvatarSize, string> = {
 const PIXEL_SIZES: Record<ProfileAvatarSize, number> = {
   xs: 28,
   sm: 32,
+  header: 36,
   md: 48,
   lg: 96,
 };

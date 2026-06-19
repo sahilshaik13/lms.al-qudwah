@@ -69,8 +69,6 @@ export default function AdminAnalyticsPage() {
                   <th className="pb-2 pr-4 font-medium">Viewers</th>
                   <th className="pb-2 pr-4 font-medium">Watch time</th>
                   <th className="pb-2 pr-4 font-medium">Completed</th>
-                  <th className="pb-2 pr-4 font-medium">Likes</th>
-                  <th className="pb-2 font-medium">Comments</th>
                 </tr>
               </thead>
               <tbody className="text-on-surface">
@@ -88,8 +86,6 @@ export default function AdminAnalyticsPage() {
                     <td className="py-3 pr-4">{v.unique_viewers}</td>
                     <td className="py-3 pr-4">{formatWatchTime(v.total_watch_seconds)}</td>
                     <td className="py-3 pr-4">{v.completed_count}</td>
-                    <td className="py-3 pr-4">{v.likes}</td>
-                    <td className="py-3">{v.comments_count}</td>
                   </tr>
                 ))}
               </tbody>

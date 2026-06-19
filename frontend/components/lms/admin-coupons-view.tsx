@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActionButton } from '@/components/lms/action-button';
+import { ActionButton, NavActionButton, GREEN_BUTTON_HOVER } from '@/components/lms/action-button';
 import { MaterialIcon } from '@/components/lms/material-icon';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -163,7 +163,7 @@ function CouponCard({
               {coupon.course_title}
             </span>
           ) : (
-            <span className="font-text-xs text-text-xs text-on-surface-variant">All courses</span>
+            <span className="font-text-xs text-text-xs text-on-surface-variant">All published courses</span>
           )}
           {coupon.first_enrollment_only && (
             <span className="font-text-xs text-text-xs text-secondary mt-1 inline-flex items-center gap-1">
@@ -230,7 +230,10 @@ function CouponCard({
           type="button"
           disabled={busy}
           onClick={onEdit}
-          className="flex-1 bg-surface-variant hover:bg-surface-bright text-on-surface font-text-sm text-text-sm py-2 rounded-lg transition-colors flex justify-center items-center gap-2 border border-outline-variant disabled:opacity-50"
+          className={cn(
+            'flex-1 bg-surface-variant text-on-surface font-text-sm text-text-sm py-2 rounded-lg flex justify-center items-center gap-2 border border-outline-variant disabled:opacity-50',
+            GREEN_BUTTON_HOVER
+          )}
         >
           <MaterialIcon name="edit" size={18} />
           Edit
@@ -240,7 +243,10 @@ function CouponCard({
             type="button"
             disabled={busy}
             onClick={onToggle}
-            className="flex-1 bg-surface text-error hover:bg-error-container hover:text-on-error-container font-text-sm text-text-sm py-2 rounded-lg transition-colors flex justify-center items-center gap-2 border border-outline-variant disabled:opacity-50"
+            className={cn(
+              'flex-1 bg-surface text-error font-text-sm text-text-sm py-2 rounded-lg transition-colors flex justify-center items-center gap-2 border border-outline-variant disabled:opacity-50',
+              GREEN_BUTTON_HOVER
+            )}
           >
             <MaterialIcon name="block" size={18} />
             Deactivate
@@ -250,7 +256,10 @@ function CouponCard({
             type="button"
             disabled={busy || isExpired}
             onClick={onToggle}
-            className="flex-1 bg-surface text-on-surface hover:bg-surface-bright font-text-sm text-text-sm py-2 rounded-lg transition-colors flex justify-center items-center gap-2 border border-outline-variant disabled:opacity-50 disabled:cursor-not-allowed"
+            className={cn(
+              'flex-1 bg-surface text-on-surface font-text-sm text-text-sm py-2 rounded-lg flex justify-center items-center gap-2 border border-outline-variant disabled:opacity-50 disabled:cursor-not-allowed',
+              GREEN_BUTTON_HOVER
+            )}
           >
             <MaterialIcon name="restore" size={18} />
             {isExpired ? 'Expired' : 'Activate'}
@@ -346,13 +355,16 @@ function CouponFormFields({
           value={form.course_id}
           onChange={(e) => setForm((prev) => ({ ...prev, course_id: e.target.value }))}
         >
-          <option value="">All courses</option>
+          <option value="">All published courses</option>
           {courses.map((course) => (
             <option key={course.id} value={course.id}>
               {course.title}
             </option>
           ))}
         </select>
+        <p className="mt-1 text-xs text-on-surface-variant">
+          Only published courses can use coupons.
+        </p>
       </div>
 
       <label className="flex items-start gap-3 text-sm text-on-surface">
@@ -417,6 +429,11 @@ export function AdminCouponsView() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  const publishedCourses = useMemo(
+    () => courses.filter((course) => course.status === 'published'),
+    [courses]
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -515,14 +532,14 @@ export function AdminCouponsView() {
     <div className="max-w-7xl mx-auto w-full space-y-stack-lg">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6">
         <div>
-          <h2 className="font-text-3xl text-text-3xl text-on-surface mb-2">Coupon Management</h2>
+          <h2 className="font-text-2xl text-text-2xl sm:font-text-3xl sm:text-text-3xl text-on-surface mb-2">Coupon Management</h2>
           <p className="font-text-sm text-text-sm text-on-surface-variant mt-2">
             Discount codes for paid courses. 100% off coupons allow enrollment without payment.
           </p>
         </div>
         <ActionButton
           onClick={openCreate}
-          className="px-6 py-3 rounded-lg shadow-lg shadow-primary/20 whitespace-nowrap"
+          className="w-full md:w-auto px-6 py-3 rounded-lg shadow-lg shadow-primary/20 whitespace-nowrap text-black hover:text-black"
         >
           <MaterialIcon name="add" size={20} filled />
           Create New Coupon
@@ -604,7 +621,7 @@ export function AdminCouponsView() {
           }
         }}
       >
-        <DialogContent className="sm:max-w-lg bg-[#0F0F0F] border-[#262626] text-on-surface">
+        <DialogContent className="max-h-[min(92dvh,100%)] overflow-y-auto sm:max-w-lg bg-[#0F0F0F] border-[#262626] text-on-surface">
           <DialogHeader>
             <DialogTitle className="font-text-xl text-on-surface">
               {editingCoupon ? 'Edit coupon' : 'Create new coupon'}
@@ -620,7 +637,7 @@ export function AdminCouponsView() {
             form={form}
             setForm={setForm}
             editing={Boolean(editingCoupon)}
-            courses={courses}
+            courses={publishedCourses}
           />
 
           <DialogFooter className="gap-2 sm:gap-2">
@@ -637,7 +654,7 @@ export function AdminCouponsView() {
               loading={saving}
               loadingText="Saving…"
               disabled={!editingCoupon && !form.code.trim()}
-              className="px-4 py-2 rounded-lg"
+              className="px-4 py-2 rounded-lg text-black hover:text-black"
             >
               {editingCoupon ? 'Save changes' : 'Create coupon'}
             </ActionButton>

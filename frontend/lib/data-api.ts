@@ -670,29 +670,6 @@ export async function getLessonAnalytics(
   );
 }
 
-export async function reactToLesson(
-  courseId: string,
-  lessonId: string,
-  reaction: "like" | "dislike"
-): Promise<void> {
-  await apiFetch<void>(`/student/courses/${courseId}/lessons/${lessonId}/react`, {
-    method: "POST",
-    body: JSON.stringify({ reaction }),
-    suppressGlobalError: true,
-  });
-}
-
-export async function commentOnLesson(
-  courseId: string,
-  lessonId: string,
-  body: string
-): Promise<void> {
-  await apiFetch<void>(`/student/courses/${courseId}/lessons/${lessonId}/comments`, {
-    method: "POST",
-    body: JSON.stringify({ body }),
-  });
-}
-
 export async function unpublishCourse(courseId: string): Promise<Course> {
   return apiFetch<Course>(`/courses/admin/${courseId}/unpublish`, {
     method: "PATCH",

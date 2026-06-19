@@ -401,6 +401,15 @@ def _user_from_token_payload(db: Session, payload: dict) -> User | None:
 
 
 def get_user_from_token(db: Session, token: str) -> User:
+    # --- Fast path: verify JWT signature locally (no network round-trip) ---
+    payload = _decode_supabase_access_token(token)
+    if payload:
+        user = _user_from_token_payload(db, payload)
+        if user:
+            return user
+
+    # --- Slow fallback: ask Supabase to validate (handles revoked tokens /
+    #     tokens whose signing key we don't have locally yet) ---
     supabase = get_supabase_admin()
     try:
         auth_response = supabase.auth.get_user(token)
@@ -408,12 +417,6 @@ def get_user_from_token(db: Session, token: str) -> User:
             return ensure_user_profile(db, auth_response.user)
     except Exception:
         pass
-
-    payload = _decode_supabase_access_token(token)
-    if payload:
-        user = _user_from_token_payload(db, payload)
-        if user:
-            return user
 
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,

@@ -115,7 +115,7 @@ export async function persistCreateCourseDraft(
   writeLocalDraft(userId, payload);
 
   try {
-    await saveRemoteCreateCourseDraft(payload);
+    await saveRemoteCreateCourseDraft(payload as any);
   } catch {
     // Local copy remains; Redis may be offline
   }
@@ -139,7 +139,7 @@ export function readCreateCourseDraft(userId: string): CreateCourseDraft | null 
 /** @deprecated Use persistCreateCourseDraft */
 export function writeCreateCourseDraft(userId: string, draft: CreateCourseDraft): void {
   writeLocalDraft(userId, draft);
-  void saveRemoteCreateCourseDraft({ ...draft, savedAt: draft.savedAt || Date.now() }).catch(
+  void saveRemoteCreateCourseDraft({ ...draft, savedAt: draft.savedAt || Date.now() } as any).catch(
     () => undefined
   );
 }

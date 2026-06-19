@@ -20,9 +20,6 @@ from app.schemas.enrollment import (
     ProgressResponse,
 )
 from app.schemas.lesson_analytics import (
-    LessonCommentInput,
-    LessonCommentResponse,
-    LessonReactionInput,
     WatchHeartbeatInput,
 )
 from app.schemas.quiz import QuizStudentResponse, QuizSubmitInput, QuizSubmitResponse
@@ -48,9 +45,7 @@ from app.services.enrollment_service import (
     mark_lesson_complete,
 )
 from app.services.lesson_analytics_service import (
-    add_lesson_comment,
     record_watch_heartbeat,
-    set_lesson_reaction,
 )
 from app.services.video_service import (
     get_enrolled_course,
@@ -260,32 +255,6 @@ def record_lesson_watch_heartbeat(
     current_user: User = Depends(get_current_active_user),
 ):
     record_watch_heartbeat(db, current_user.id, course_id, lesson_id, payload.position_seconds)
-
-
-@router.post("/courses/{course_id}/lessons/{lesson_id}/react", status_code=status.HTTP_204_NO_CONTENT)
-def react_to_lesson(
-    course_id: UUID,
-    lesson_id: UUID,
-    payload: LessonReactionInput,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
-):
-    set_lesson_reaction(db, current_user.id, course_id, lesson_id, payload.reaction)
-
-
-@router.post(
-    "/courses/{course_id}/lessons/{lesson_id}/comments",
-    response_model=LessonCommentResponse,
-    status_code=status.HTTP_201_CREATED,
-)
-def comment_on_lesson(
-    course_id: UUID,
-    lesson_id: UUID,
-    payload: LessonCommentInput,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
-):
-    return add_lesson_comment(db, current_user.id, course_id, lesson_id, payload.body)
 
 
 @router.get(

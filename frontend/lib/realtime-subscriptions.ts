@@ -86,36 +86,3 @@ export function subscribeToCertificates(
     )
     .subscribe();
 }
-
-export function subscribeToLessonEngagement(
-  lessonId: string,
-  accessToken: string,
-  onChange: () => void
-): RealtimeChannel | null {
-  const supabase = getSupabaseBrowserClient(accessToken);
-  if (!supabase) return null;
-
-  return supabase
-    .channel(`engagement:${lessonId}`)
-    .on(
-      'postgres_changes',
-      {
-        event: '*',
-        schema: 'public',
-        table: 'lesson_reactions',
-        filter: `lesson_id=eq.${lessonId}`,
-      },
-      () => onChange()
-    )
-    .on(
-      'postgres_changes',
-      {
-        event: '*',
-        schema: 'public',
-        table: 'lesson_comments',
-        filter: `lesson_id=eq.${lessonId}`,
-      },
-      () => onChange()
-    )
-    .subscribe();
-}

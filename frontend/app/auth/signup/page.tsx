@@ -155,7 +155,7 @@ export default function SignUpPage() {
         <p className="text-xs leading-relaxed text-muted-foreground">
           By creating an account, you agree to our{' '}
           <Link href="/terms" className="text-primary underline">
-            Terms & Conditions
+            Terms &amp; Conditions
           </Link>{' '}
           and{' '}
           <Link href="/privacy" className="text-primary underline">

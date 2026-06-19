@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.models.course import Course, Lesson, Section
 from app.models.enrollment import Enrollment, Progress
-from app.models.lesson_engagement import LessonComment, LessonReaction
+from app.models.lesson_engagement import LessonWatchSession
 from app.models.payment import Payment
 from app.schemas.timeseries_analytics import (
     AnalyticsPeriod,
@@ -206,48 +206,6 @@ def _build_timeseries(
         lambda _: 1,
     )
 
-    if lesson_ids:
-        scoped_lessons = lesson_ids
-    else:
-        scoped_lessons = [
-            r[0]
-            for r in (
-                db.query(Lesson.id)
-                .join(Section, Lesson.section_id == Section.id)
-                .filter(Section.course_id.in_(course_ids))
-                .all()
-            )
-        ]
-
-    like_rows = (
-        db.query(LessonReaction.created_at)
-        .filter(
-            LessonReaction.lesson_id.in_(scoped_lessons),
-            LessonReaction.reaction == "like",
-        )
-        .all()
-        if scoped_lessons
-        else []
-    )
-    comment_rows = (
-        db.query(LessonComment.created_at)
-        .filter(LessonComment.lesson_id.in_(scoped_lessons))
-        .all()
-        if scoped_lessons
-        else []
-    )
-
-    like_buckets = _bucket_rows_by_period(
-        ((r[0], 1) for r in like_rows if r[0]),
-        period,
-        lambda _: 1,
-    )
-    comment_buckets = _bucket_rows_by_period(
-        ((r[0], 1) for r in comment_rows if r[0]),
-        period,
-        lambda _: 1,
-    )
-
     watch_buckets: dict[str, dict[str, int]] = {
         k: {"watch_seconds": 0, "unique_viewers": 0} for k in period_keys
     }
@@ -272,8 +230,6 @@ def _build_timeseries(
             enrollments=int(enroll_buckets.get(key, 0)),
             revenue=float(revenue_buckets.get(key, 0)),
             completions=int(completion_buckets.get(key, 0)),
-            likes=int(like_buckets.get(key, 0)),
-            comments=int(comment_buckets.get(key, 0)),
             watch_seconds=int(watch.get("watch_seconds", 0)),
             unique_viewers=int(watch.get("unique_viewers", 0)),
         )
@@ -281,8 +237,6 @@ def _build_timeseries(
         totals.enrollments += point.enrollments
         totals.revenue += point.revenue
         totals.completions += point.completions
-        totals.likes += point.likes
-        totals.comments += point.comments
         totals.watch_seconds += point.watch_seconds
         totals.unique_viewers += point.unique_viewers
 
@@ -379,18 +333,6 @@ def list_video_analytics(db: Session, instructor_id: UUID) -> VideoAnalyticsList
                 .scalar()
                 or 0
             )
-            likes = (
-                db.query(func.count(LessonReaction.id))
-                .filter(LessonReaction.lesson_id == lesson.id, LessonReaction.reaction == "like")
-                .scalar()
-                or 0
-            )
-            comments = (
-                db.query(func.count(LessonComment.id))
-                .filter(LessonComment.lesson_id == lesson.id)
-                .scalar()
-                or 0
-            )
             videos.append(
                 VideoAnalyticsSummary(
                     course_id=str(course.id),
@@ -400,8 +342,6 @@ def list_video_analytics(db: Session, instructor_id: UUID) -> VideoAnalyticsList
                     unique_viewers=unique_viewers,
                     total_watch_seconds=total_watch_seconds,
                     completed_count=completed,
-                    likes=likes,
-                    comments_count=comments,
                 )
             )
 

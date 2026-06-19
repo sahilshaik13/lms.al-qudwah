@@ -4,6 +4,7 @@ import { Bell } from 'lucide-react';
 import { MaterialIcon } from '@/components/lms/material-icon';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { SHELL_HEADER_ICON_BTN } from '@/components/lms/shell-header-styles';
 import {
   Popover,
   PopoverContent,
@@ -22,14 +23,13 @@ export function NotificationBell({ stitchStyle = false }: { stitchStyle?: boolea
           size="icon"
           className={cn(
             'relative',
-            stitchStyle &&
-              'hover:bg-surface-container-high p-2 rounded-full active:scale-95 h-10 w-10 text-on-surface-variant'
+            stitchStyle && cn(SHELL_HEADER_ICON_BTN, 'hover:text-on-surface-variant')
           )}
           aria-label="Notifications"
           data-testid="notification-bell"
         >
           {stitchStyle ? (
-            <MaterialIcon name="notifications" size={24} />
+            <MaterialIcon name="notifications" size={20} />
           ) : (
             <Bell className="h-5 w-5" />
           )}

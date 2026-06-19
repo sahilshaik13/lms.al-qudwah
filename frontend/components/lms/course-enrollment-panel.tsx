@@ -1,7 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import type { CheckoutIntentResponse, Course } from '@/lib/types';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -19,6 +19,10 @@ import {
 } from '@/lib/data-api';
 import { isFreePrice } from '@/lib/price';
 import { invalidateEnrollmentsCache } from '@/lib/enrollments-supabase';
+import {
+  buildCourseEnrollmentReturnPath,
+  buildLoginUrl,
+} from '@/lib/auth-redirect';
 
 interface CourseEnrollmentPanelProps {
   courseId: string | null;
@@ -36,6 +40,7 @@ export function CourseEnrollmentPanel({
   onEnrolled,
 }: CourseEnrollmentPanelProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { isAuthenticated, user } = useAuth();
   const [course, setCourse] = useState<Course | null>(null);
   const [loading, setLoading] = useState(false);
@@ -44,6 +49,15 @@ export function CourseEnrollmentPanel({
   const [checkingEnrollment, setCheckingEnrollment] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [checkout, setCheckout] = useState<CheckoutIntentResponse | null>(null);
+  const autoBuyAttempted = useRef(false);
+
+  const clearBuyParam = useCallback(() => {
+    if (searchParams.get('buy') !== '1') return;
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete('buy');
+    const query = params.toString();
+    router.replace(query ? `/courses?${query}` : '/courses', { scroll: false });
+  }, [router, searchParams]);
 
   const checkEnrollment = useCallback(async () => {
     if (!user || !courseId) return;
@@ -68,6 +82,7 @@ export function CourseEnrollmentPanel({
       setCourse(null);
       setError('');
       setCheckout(null);
+      autoBuyAttempted.current = false;
       return;
     }
 
@@ -94,52 +109,97 @@ export function CourseEnrollmentPanel({
       }
       setIsEnrolled(true);
       setCheckout(null);
+      clearBuyParam();
       onEnrolled?.(enrolledCourseId);
       router.push(`/dashboard/course/${enrolledCourseId}`);
     },
-    [onEnrolled, router, user?.id]
+    [clearBuyParam, onEnrolled, router, user?.id]
   );
 
-  const handleEnroll = async (couponCode?: string) => {
-    if (!courseId) return;
+  const handleEnroll = useCallback(
+    async (couponCode?: string) => {
+      if (!courseId) return;
 
-    if (!isAuthenticated) {
-      router.push(`/auth/signup?next=${encodeURIComponent(`/courses?enroll=${courseId}`)}`);
+      if (!isAuthenticated) {
+        const returnPath = buildCourseEnrollmentReturnPath(courseId, {
+          resumePurchase: course ? !isFreePrice(course.price) : true,
+        });
+        router.push(buildLoginUrl(returnPath));
+        return;
+      }
+
+      if (!course || processing) return;
+
+      setProcessing(true);
+      setError('');
+      try {
+        if (isFreePrice(course.price)) {
+          await createEnrollment(course.id, couponCode);
+          finishEnrollment(course.id);
+          return;
+        }
+
+        const intent = await createCheckoutIntent(course.id, couponCode);
+        if (!intent.requires_payment) {
+          await createEnrollment(course.id, couponCode);
+          finishEnrollment(course.id);
+          return;
+        }
+
+        if (!intent.client_secret || !intent.payment_intent_id) {
+          setError('Could not start checkout. Please try again.');
+          return;
+        }
+
+        clearBuyParam();
+        setCheckout(intent);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to enroll in course';
+        setError(msg);
+        console.error('[enrollment-panel] enroll error:', err);
+      } finally {
+        setProcessing(false);
+      }
+    },
+    [course, courseId, clearBuyParam, finishEnrollment, isAuthenticated, processing, router]
+  );
+
+  useEffect(() => {
+    if (
+      !open ||
+      !courseId ||
+      !course ||
+      !isAuthenticated ||
+      isEnrolled ||
+      checkingEnrollment ||
+      processing ||
+      checkout ||
+      searchParams.get('buy') !== '1' ||
+      autoBuyAttempted.current
+    ) {
       return;
     }
 
-    if (!course || processing) return;
-
-    setProcessing(true);
-    setError('');
-    try {
-      if (isFreePrice(course.price)) {
-        await createEnrollment(course.id, couponCode);
-        finishEnrollment(course.id);
-        return;
-      }
-
-      const intent = await createCheckoutIntent(course.id, couponCode);
-      if (!intent.requires_payment) {
-        await createEnrollment(course.id, couponCode);
-        finishEnrollment(course.id);
-        return;
-      }
-
-      if (!intent.client_secret || !intent.payment_intent_id) {
-        setError('Could not start checkout. Please try again.');
-        return;
-      }
-
-      setCheckout(intent);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to enroll in course';
-      setError(msg);
-      console.error('[enrollment-panel] enroll error:', err);
-    } finally {
-      setProcessing(false);
+    if (isFreePrice(course.price)) {
+      clearBuyParam();
+      return;
     }
-  };
+
+    autoBuyAttempted.current = true;
+    void handleEnroll();
+  }, [
+    open,
+    courseId,
+    course,
+    isAuthenticated,
+    isEnrolled,
+    checkingEnrollment,
+    processing,
+    checkout,
+    searchParams,
+    handleEnroll,
+    clearBuyParam,
+  ]);
 
   const handlePaymentSuccess = async (paymentIntentId: string) => {
     if (!course) return;
@@ -162,12 +222,12 @@ export function CourseEnrollmentPanel({
     <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
       <SheetContent
         side="right"
-        className="w-full max-w-none border-surface-variant bg-background p-0 sm:max-w-[min(96vw,80rem)] overflow-y-auto"
+        className="!w-full !max-w-none border-surface-variant bg-background p-0 sm:!max-w-[min(96vw,80rem)] overflow-y-auto overflow-x-hidden"
       >
         <SheetTitle className="sr-only">
           {course?.title ? `Enroll in ${course.title}` : 'Course enrollment'}
         </SheetTitle>
-        <div className="min-w-0 px-4 pb-8 pt-14 md:px-margin-page md:pb-10">
+        <div className="min-w-0 px-4 pb-8 pt-14 md:px-margin-page md:pb-10 pb-safe max-w-full">
           {loading ? (
             <CourseEnrollmentSkeleton />
           ) : !course || !courseId ? (

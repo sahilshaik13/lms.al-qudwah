@@ -10,15 +10,9 @@ from sqlalchemy.orm import Session
 
 from app.models.course import Course, Lesson, Section
 from app.models.enrollment import Enrollment, Progress
-from app.models.lesson_engagement import (
-    LessonComment,
-    LessonReaction,
-    LessonWatchSession,
-)
-from app.models.user import User
+from app.models.lesson_engagement import LessonWatchSession
 from app.schemas.lesson_analytics import (
     LessonAnalyticsResponse,
-    LessonCommentResponse,
     RetentionBucket,
 )
 from app.services.watch_analytics_service import (
@@ -26,7 +20,6 @@ from app.services.watch_analytics_service import (
     get_lesson_watch_metrics_db,
     record_watch_heartbeat_db,
 )
-from app.services.analytics_cache_invalidate import invalidate_for_course
 from app.core.config import settings
 from app.services.bunny_stream_service import get_video_statistics
 
@@ -125,82 +118,6 @@ def record_watch_heartbeat(
     db.commit()
 
 
-def set_lesson_reaction(
-    db: Session, user_id: UUID, course_id: UUID, lesson_id: UUID, reaction: str
-) -> None:
-    if not _get_lesson_in_course(db, course_id, lesson_id):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lesson not found")
-
-    enrollment = (
-        db.query(Enrollment)
-        .filter(Enrollment.student_id == user_id, Enrollment.course_id == course_id)
-        .first()
-    )
-    if not enrollment:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not enrolled")
-
-    existing = (
-        db.query(LessonReaction)
-        .filter(LessonReaction.lesson_id == lesson_id, LessonReaction.user_id == user_id)
-        .first()
-    )
-    if existing and existing.reaction == reaction:
-        db.query(LessonReaction).filter(
-            LessonReaction.lesson_id == lesson_id,
-            LessonReaction.user_id == user_id,
-        ).delete(synchronize_session=False)
-        db.commit()
-        invalidate_for_course(db, course_id)
-        return
-
-    # Upsert avoids duplicate-key races when the user double-clicks Like/Dislike.
-    reaction_insert = insert(LessonReaction).values(
-        id=uuid.uuid4(),
-        lesson_id=lesson_id,
-        user_id=user_id,
-        reaction=reaction,
-    )
-    db.execute(
-        reaction_insert.on_conflict_do_update(
-            index_elements=["lesson_id", "user_id"],
-            set_={"reaction": reaction},
-        )
-    )
-    db.commit()
-    invalidate_for_course(db, course_id)
-
-
-def add_lesson_comment(
-    db: Session, user_id: UUID, course_id: UUID, lesson_id: UUID, body: str
-) -> LessonCommentResponse:
-    if not _get_lesson_in_course(db, course_id, lesson_id):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lesson not found")
-
-    enrollment = (
-        db.query(Enrollment)
-        .filter(Enrollment.student_id == user_id, Enrollment.course_id == course_id)
-        .first()
-    )
-    if not enrollment:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not enrolled")
-
-    user = db.query(User).filter(User.id == user_id).first()
-    comment = LessonComment(lesson_id=lesson_id, user_id=user_id, body=body.strip())
-    db.add(comment)
-    db.commit()
-    db.refresh(comment)
-    invalidate_for_course(db, course_id)
-
-    return LessonCommentResponse(
-        id=comment.id,
-        lesson_id=comment.lesson_id,
-        user_id=comment.user_id,
-        user_name=user.full_name or user.email if user else "Student",
-        body=comment.body,
-        created_at=comment.created_at,
-    )
-
-
 def get_lesson_analytics(
     db: Session, instructor_id: UUID, course_id: UUID, lesson_id: UUID
 ) -> LessonAnalyticsResponse:
@@ -240,52 +157,10 @@ def get_lesson_analytics(
         or 0
     )
 
-    likes = (
-        db.query(func.count(LessonReaction.id))
-        .filter(LessonReaction.lesson_id == lesson_id, LessonReaction.reaction == "like")
-        .scalar()
-        or 0
-    )
-
-    dislikes = (
-        db.query(func.count(LessonReaction.id))
-        .filter(LessonReaction.lesson_id == lesson_id, LessonReaction.reaction == "dislike")
-        .scalar()
-        or 0
-    )
-
     skip_forward = [RetentionBucket(**row) for row in watch_metrics["skip_forward"]]
     skip_backward = [RetentionBucket(**row) for row in watch_metrics["skip_backward"]]
     drop_offs = [RetentionBucket(**row) for row in watch_metrics["drop_offs"]]
     peak_drop_off_seconds = watch_metrics.get("peak_drop_off_seconds")
-
-    comments_rows = (
-        db.query(LessonComment, User)
-        .join(User, LessonComment.user_id == User.id)
-        .filter(LessonComment.lesson_id == lesson_id)
-        .order_by(LessonComment.created_at.desc())
-        .limit(50)
-        .all()
-    )
-
-    comments_count = (
-        db.query(func.count(LessonComment.id))
-        .filter(LessonComment.lesson_id == lesson_id)
-        .scalar()
-        or 0
-    )
-
-    comments = [
-        LessonCommentResponse(
-            id=comment.id,
-            lesson_id=comment.lesson_id,
-            user_id=comment.user_id,
-            user_name=user.full_name or user.email,
-            body=comment.body,
-            created_at=comment.created_at,
-        )
-        for comment, user in comments_rows
-    ]
 
     return LessonAnalyticsResponse(
         lesson_id=lesson.id,
@@ -296,14 +171,10 @@ def get_lesson_analytics(
         bunny_total_watch_seconds=bunny_total_watch_seconds,
         bunny_average_watch_seconds=bunny_average_watch_seconds,
         completed_count=completed_count,
-        likes=likes,
-        dislikes=dislikes,
-        comments_count=comments_count,
         peak_seconds=peak_seconds,
         peak_drop_off_seconds=peak_drop_off_seconds,
         retention=retention,
         skip_forward=skip_forward,
         skip_backward=skip_backward,
         drop_offs=drop_offs,
-        comments=comments,
     )

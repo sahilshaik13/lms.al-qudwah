@@ -1,4 +1,4 @@
-import type { Metadata } from 'next'
+import type { Metadata, Viewport } from 'next'
 import { Inter, Space_Grotesk, Bebas_Neue } from 'next/font/google'
 import { AppProviders } from '@/components/app-providers'
 import './globals.css'
@@ -22,6 +22,12 @@ const bebasNeue = Bebas_Neue({
   variable: '--font-bebas',
   display: 'swap',
 })
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+}
 
 export const metadata: Metadata = {
   title: 'Al-Qudwah',
@@ -53,7 +59,7 @@ export default function RootLayout({
           rel="stylesheet"
         />
       </head>
-      <body className="min-h-screen bg-background font-sans antialiased">
+      <body className="min-h-screen min-h-[100dvh] bg-background font-sans antialiased overflow-x-hidden">
         <AppProviders>{children}</AppProviders>
       </body>
     </html>

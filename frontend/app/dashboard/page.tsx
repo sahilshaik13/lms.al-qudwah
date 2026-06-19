@@ -69,14 +69,14 @@ export default function DashboardPage() {
     <StudentShell activeNav="/dashboard">
       {/* Hero Welcome — student_dashboard_bilingual_premium/code.html */}
       <section className="mb-stack-lg flex flex-col md:flex-row justify-between items-start md:items-end gap-stack-md">
-        <div>
-          <h2 className="font-text-hero text-text-hero text-secondary mb-2">
+        <div className="min-w-0">
+          <h2 className="font-text-3xl text-text-3xl text-secondary mb-2 sm:font-text-hero sm:text-text-hero">
             Welcome back,
             <br />
             {firstName}
           </h2>
         </div>
-        <div className="text-right">
+        <div className="text-left md:text-right">
           <p className="font-text-sm text-text-sm text-on-surface-variant">Your progress</p>
           <p className="font-text-mono text-text-base text-primary">
             {enrollments.length} active course{enrollments.length !== 1 ? 's' : ''}
@@ -129,7 +129,7 @@ export default function DashboardPage() {
                   </div>
                   <Link
                     href={hero.href}
-                    className="inline-flex bg-primary hover:bg-primary-fixed-dim text-on-primary font-text-base text-text-base font-semibold py-3 px-6 rounded-lg transition-colors items-center gap-2"
+                    className="inline-flex w-full sm:w-auto justify-center bg-primary hover:bg-primary-fixed-dim !text-black font-text-base text-text-base font-semibold py-3 px-6 rounded-lg transition-colors items-center gap-2"
                   >
                     Resume Lesson
                     <MaterialIcon name="arrow_forward" size={20} />
@@ -143,7 +143,7 @@ export default function DashboardPage() {
                   </p>
                   <Link
                     href="/courses"
-                    className="inline-flex bg-primary hover:bg-primary-fixed-dim text-on-primary font-semibold py-3 px-6 rounded-lg items-center gap-2"
+                    className="inline-flex w-full sm:w-auto justify-center bg-primary hover:bg-primary-fixed-dim !text-black font-semibold py-3 px-6 rounded-lg items-center gap-2"
                   >
                     Explore Courses
                     <MaterialIcon name="arrow_forward" size={20} />

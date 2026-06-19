@@ -39,6 +39,20 @@ def _normalize_code(code: str) -> str:
     return code.strip().upper()
 
 
+def _require_published_course(db: Session, course_id: UUID, *, for_admin_link: bool = False) -> Course:
+    course = db.query(Course).filter(Course.id == course_id).first()
+    if not course:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course not found")
+    if course.status != CourseStatus.PUBLISHED.value:
+        detail = (
+            "Coupons can only be linked to published courses"
+            if for_admin_link
+            else "Coupons can only be applied to published courses"
+        )
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=detail)
+    return course
+
+
 def _coupon_response(row: Coupon) -> CouponResponse:
     course_title = row.course.title if getattr(row, "course", None) else None
     return CouponResponse(
@@ -77,9 +91,7 @@ def create_coupon(db: Session, payload: CouponCreate) -> CouponResponse:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Percent discount cannot exceed 100")
 
     if payload.course_id:
-        course = db.query(Course).filter(Course.id == payload.course_id).first()
-        if not course:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course not found")
+        _require_published_course(db, payload.course_id, for_admin_link=True)
 
     row = Coupon(
         code=code,
@@ -110,9 +122,7 @@ def update_coupon(db: Session, coupon_id: UUID, payload: CouponUpdate) -> Coupon
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Percent discount cannot exceed 100")
 
     if "course_id" in data and data["course_id"]:
-        course = db.query(Course).filter(Course.id == data["course_id"]).first()
-        if not course:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course not found")
+        _require_published_course(db, data["course_id"], for_admin_link=True)
 
     previous_course_id = row.course_id
     for key, value in data.items():
@@ -270,9 +280,7 @@ def list_available_coupons_for_course(
 def validate_coupon_for_course(
     db: Session, code: str, course_id: UUID, student_id: Optional[UUID] = None
 ) -> CouponValidateResponse:
-    course = db.query(Course).filter(Course.id == course_id).first()
-    if not course:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course not found")
+    course = _require_published_course(db, course_id)
 
     coupon = _get_valid_coupon(db, code, course_id, student_id)
     original = _course_price(course)

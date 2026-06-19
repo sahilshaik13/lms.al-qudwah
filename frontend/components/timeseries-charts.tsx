@@ -103,39 +103,20 @@ export function TimeseriesCharts({
       </Card>
 
       {showEngagement && (
-        <>
-          <Card className="p-4">
-            <h3 className="mb-3 text-sm font-semibold">Completions</h3>
-            <div style={{ height: compact ? 160 : 220 }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={chartData}>
-                  <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-                  <XAxis dataKey="label" tick={{ fontSize: 10 }} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 10 }} width={32} />
-                  <Tooltip />
-                  <Bar dataKey="completions" name="Completed" fill="hsl(142 71% 45%)" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </Card>
-
-          <Card className="p-4">
-            <h3 className="mb-3 text-sm font-semibold">Likes & comments</h3>
-            <div style={{ height: compact ? 160 : 220 }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={chartData}>
-                  <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-                  <XAxis dataKey="label" tick={{ fontSize: 10 }} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 10 }} width={32} />
-                  <Tooltip />
-                  <Legend />
-                  <Bar dataKey="likes" name="Likes" fill="hsl(221 83% 53%)" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="comments" name="Comments" fill="hsl(280 65% 55%)" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </Card>
-        </>
+        <Card className="p-4">
+          <h3 className="mb-3 text-sm font-semibold">Completions</h3>
+          <div style={{ height: compact ? 160 : 220 }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={chartData}>
+                <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                <XAxis dataKey="label" tick={{ fontSize: 10 }} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 10 }} width={32} />
+                <Tooltip />
+                <Bar dataKey="completions" name="Completed" fill="hsl(142 71% 45%)" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </Card>
       )}
     </div>
   );

@@ -8,7 +8,6 @@ import { CourseViewerSkeleton } from '@/components/lms/course-viewer-skeleton';
 import { StudentShell } from '@/components/lms/student-shell';
 import { ShellStatePanel } from '@/components/lms/shell-state-panel';
 import { VideoPlayer } from '@/components/video-player';
-import { LessonEngagement } from '@/components/lesson-engagement';
 import { CourseViewerShell } from '@/components/lms/course-viewer-shell';
 import {
   getEnrolledCourse,
@@ -245,9 +244,6 @@ export function CoursePlayerPageClient() {
             No video for this lesson yet
           </div>
         )
-      }
-      footer={
-        <LessonEngagement courseId={courseId} lessonId={currentLesson.id} />
       }
     />
   );

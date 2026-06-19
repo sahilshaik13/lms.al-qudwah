@@ -29,7 +29,7 @@ export function useStudentEnrollments(userId: string | undefined) {
       }
 
       try {
-        const data = await loadStudentEnrollments(userId, realtimeToken);
+        const data = await loadStudentEnrollments(userId, realtimeToken ?? '');
         setEnrollments(data);
         setFromCache(false);
         setError(null);

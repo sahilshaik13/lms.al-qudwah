@@ -7,21 +7,27 @@ import { cn } from '@/lib/utils';
 
 type ActionButtonVariant = 'primary' | 'secondary' | 'outline';
 
+/** Green hover with readable black label — use on card/footer actions. */
+export const GREEN_BUTTON_HOVER =
+  'hover:bg-primary hover:!text-black hover:border-primary transition-colors active:scale-[0.98]';
+
+const variantClasses: Record<ActionButtonVariant, string> = {
+  primary:
+    'bg-primary !text-black hover:bg-primary-fixed-dim hover:!text-black border border-transparent',
+  secondary:
+    'bg-surface-container border border-surface-variant text-on-surface hover:bg-primary hover:!text-black hover:border-primary',
+  outline:
+    'border border-[#262626] text-on-surface-variant hover:bg-primary hover:!text-black hover:border-primary',
+};
+
+const sharedButtonMotion = 'transition-all duration-200 active:scale-[0.98]';
+
 interface ActionButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   loading?: boolean;
   loadingText?: string;
   variant?: ActionButtonVariant;
   children: ReactNode;
 }
-
-const variantClasses: Record<ActionButtonVariant, string> = {
-  primary:
-    'bg-primary text-black hover:bg-primary-fixed-dim hover:text-black',
-  secondary:
-    'bg-surface-container border border-surface-variant text-on-surface hover:border-primary-fixed-dim',
-  outline:
-    'border border-[#262626] text-on-surface-variant hover:bg-surface-container',
-};
 
 export function ActionButton({
   loading = false,
@@ -37,7 +43,8 @@ export function ActionButton({
       type="button"
       disabled={disabled || loading}
       className={cn(
-        'inline-flex items-center justify-center gap-2 font-semibold transition-colors disabled:opacity-60 disabled:pointer-events-none',
+        'inline-flex items-center justify-center gap-2 font-semibold disabled:opacity-60 disabled:pointer-events-none',
+        sharedButtonMotion,
         variantClasses[variant],
         className
       )}

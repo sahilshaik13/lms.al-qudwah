@@ -452,7 +452,7 @@ export function LessonTimelineEditor({
                       </td>
                       <td className="px-1.5 py-1 text-center">
                         <DurationTimeFields
-                          valueSeconds={ch.end_seconds}
+                          valueSeconds={ch.end_seconds ?? null}
                           minSeconds={ch.start_seconds + 1}
                           maxSeconds={duration}
                           allowEmpty

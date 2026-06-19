@@ -17,8 +17,6 @@ class TimeseriesPoint(BaseModel):
     enrollments: int = 0
     revenue: float = 0.0
     completions: int = 0
-    likes: int = 0
-    comments: int = 0
     watch_seconds: int = 0
     unique_viewers: int = 0
 
@@ -37,8 +35,6 @@ class VideoAnalyticsSummary(BaseModel):
     unique_viewers: int
     total_watch_seconds: int
     completed_count: int
-    likes: int
-    comments_count: int
 
 
 class VideoAnalyticsListResponse(BaseModel):

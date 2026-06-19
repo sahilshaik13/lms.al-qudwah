@@ -31,7 +31,7 @@ export const privacySections: LegalSection[] = [
     bullets: [
       'Account & identity: full name, email address, phone number (optional), role (student or admin), account creation date, and authentication credentials stored by our identity provider (passwords are not stored in our application database).',
       'Profile & security: multi-factor authentication settings, TOTP secrets when enabled, login method preferences, and temporary phone OTP codes when SMS verification is used.',
-      'Learning activity: course enrollments, lesson completion, progress percentage, last watched lesson, video resume position, watch duration, video heartbeats and skip/drop events, quiz attempts and scores, lesson notes, likes, dislikes, comments, course reviews, certificates issued, and daily learning aggregates (minutes watched, streaks, heatmaps).',
+      'Learning activity: course enrollments, lesson completion, progress percentage, last watched lesson, video resume position, watch duration, video heartbeats and skip/drop events, quiz attempts and scores, lesson notes, course reviews, certificates issued, and daily learning aggregates (minutes watched, streaks, heatmaps).',
       'Payments: course prices paid, currency, payment status, Stripe payment intent identifiers, and coupon codes used. We do not store full payment card numbers; card data is processed by Stripe.',
       'Communications: in-app notifications and transactional emails (enrollment confirmations, announcements, certificates) sent to your email address.',
       'Technical & security: IP address for rate limiting, request logs, error reports, and browser/device information collected by our hosting and monitoring providers.',
@@ -183,7 +183,7 @@ export const termsSections: LegalSection[] = [
     bullets: [
       'Share account credentials or resell course access.',
       'Copy, redistribute, record, or publicly share course videos or materials except as expressly permitted.',
-      'Upload malware, harass others, or post unlawful content in comments or reviews.',
+      'Upload malware, harass others, or post unlawful content in reviews.',
       'Attempt to bypass access controls, scrape the Platform, or interfere with its operation.',
       'Use the Platform for any unlawful purpose.',
     ],

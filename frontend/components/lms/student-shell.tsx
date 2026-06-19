@@ -12,6 +12,9 @@ import { cn } from '@/lib/utils';
 import { useLearningStreak } from '@/hooks/use-learning-streak';
 import { useResolvedProfileAvatar } from '@/hooks/use-resolved-profile-avatar';
 import { LegalFooterLinks } from '@/components/lms/legal-footer-links';
+import { buildLoginUrl } from '@/lib/auth-redirect';
+import { MobileBottomNav } from '@/components/lms/mobile-bottom-nav';
+import { SHELL_HEADER_ICON_BTN } from '@/components/lms/shell-header-styles';
 
 /** Nav labels/icons from student_dashboard_bilingual_premium/code.html */
 const NAV_ITEMS = [
@@ -24,12 +27,17 @@ const NAV_ITEMS = [
 interface StudentShellProps {
   children: React.ReactNode;
   activeNav?: string;
+  /** Where to send guests after sign-in (defaults to current path). */
+  signInReturnPath?: string;
 }
 
-export function StudentShell({ children, activeNav }: StudentShellProps) {
+export function StudentShell({ children, activeNav, signInReturnPath }: StudentShellProps) {
   const pathname = usePathname();
   const { user, isAuthenticated, signOut } = useAuth();
   const isGuest = !isAuthenticated || !user;
+  const guestSignInHref = buildLoginUrl(signInReturnPath ?? pathname);
+  const guestNavItems = NAV_ITEMS.filter((item) => item.href === '/courses');
+  const navItems = isGuest ? guestNavItems : NAV_ITEMS;
 
   const isActive = (href: string) => {
     if (activeNav) return activeNav === href;
@@ -51,11 +59,13 @@ export function StudentShell({ children, activeNav }: StudentShellProps) {
   const { profilePictureSvg, profilePictureUrl } = useResolvedProfileAvatar(isGuest ? null : user);
 
   return (
-    <div className="bg-black text-on-background min-h-screen pb-24 md:pb-0 flex flex-col">
+    <div className="bg-black text-on-background min-h-screen min-h-[100dvh] pb-[4.75rem] md:pb-0 flex flex-col">
       {/* TopAppBar — stitch student_dashboard */}
-      <header className="bg-surface fixed top-0 w-full z-50 border-b border-surface-variant flex justify-between items-center px-4 md:px-margin-page h-16">
-        <BrandLogo href={homeHref} />
-        <div className="flex items-center gap-stack-md">
+      <header className="bg-surface fixed top-0 z-50 flex h-14 w-full items-center gap-3 border-b border-surface-variant px-4 sm:h-16 md:px-margin-page">
+        <div className="min-w-0 flex-1">
+          <BrandLogo href={homeHref} />
+        </div>
+        <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
           {!isGuest && streak && streak.current_streak > 0 && (
             <span
               className="hidden sm:inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-200"
@@ -69,18 +79,18 @@ export function StudentShell({ children, activeNav }: StudentShellProps) {
           {!isGuest && <NotificationBell stitchStyle />}
           {isGuest ? (
             <Link
-              href="/auth/login"
-              className="inline-flex items-center gap-2 rounded-lg border border-outline-variant px-3 py-1.5 font-text-sm text-text-sm text-on-surface-variant transition-colors hover:border-primary hover:text-primary"
+              href={guestSignInHref}
+              className="inline-flex size-9 items-center justify-center rounded-full border border-outline-variant text-on-surface-variant transition-colors hover:border-primary hover:text-primary sm:size-auto sm:gap-2 sm:rounded-lg sm:px-3 sm:py-1.5 sm:font-text-sm sm:text-text-sm"
             >
-              <MaterialIcon name="login" size={18} />
-              Sign In
+              <MaterialIcon name="login" size={20} />
+              <span className="hidden sm:inline">Sign In</span>
             </Link>
           ) : (
             <>
               <button
                 type="button"
                 onClick={() => void signOut()}
-                className="hidden sm:flex items-center gap-2 rounded-lg border border-outline-variant px-3 py-1.5 font-text-sm text-text-sm text-on-surface-variant hover:border-primary hover:text-primary transition-colors"
+                className="hidden sm:inline-flex items-center gap-2 rounded-lg border border-outline-variant px-3 py-1.5 font-text-sm text-text-sm text-on-surface-variant hover:border-primary hover:text-primary transition-colors"
                 data-testid="sign-out-button"
               >
                 <MaterialIcon name="logout" size={18} />
@@ -89,11 +99,11 @@ export function StudentShell({ children, activeNav }: StudentShellProps) {
               <button
                 type="button"
                 onClick={() => void signOut()}
-                className="sm:hidden p-2 rounded-full text-on-surface-variant hover:bg-surface-container-high hover:text-primary transition-colors"
+                className={cn(SHELL_HEADER_ICON_BTN, 'sm:hidden')}
                 aria-label="Sign out"
                 data-testid="sign-out-button-mobile"
               >
-                <MaterialIcon name="logout" size={22} />
+                <MaterialIcon name="logout" size={20} />
               </button>
             </>
           )}
@@ -102,16 +112,16 @@ export function StudentShell({ children, activeNav }: StudentShellProps) {
             email={user?.email}
             profilePictureSvg={profilePictureSvg}
             profilePictureUrl={profilePictureUrl}
-            size="sm"
+            size="header"
           />
         </div>
       </header>
 
-      <div className="flex flex-1 pt-16 h-full">
+      <div className="flex flex-1 pt-14 sm:pt-16 h-full">
         {/* NavigationDrawer — w-80, stitch markup */}
-        <aside className="hidden md:flex flex-col bg-surface-container-low w-80 fixed left-0 top-16 bottom-0 z-40 border-r border-surface-variant shadow-xl transition-all duration-200 ease-in-out overflow-y-auto">
+        <aside className="hidden md:flex flex-col bg-surface-container-low w-80 fixed left-0 top-14 sm:top-16 bottom-0 z-40 border-r border-surface-variant shadow-xl transition-all duration-200 ease-in-out overflow-y-auto">
           <nav className="flex flex-col gap-1 w-full flex-1 px-2 py-3">
-            {NAV_ITEMS.map((item) => {
+            {navItems.map((item) => {
               const active = isActive(item.href);
               return (
                 <Link
@@ -149,7 +159,7 @@ export function StudentShell({ children, activeNav }: StudentShellProps) {
               </div>
               {isGuest ? (
                 <Link
-                  href="/auth/login"
+                  href={guestSignInHref}
                   className="flex size-7 shrink-0 items-center justify-center rounded-md text-on-surface-variant transition-colors hover:bg-surface-variant hover:text-primary"
                   aria-label="Sign in"
                 >
@@ -175,27 +185,11 @@ export function StudentShell({ children, activeNav }: StudentShellProps) {
         </main>
       </div>
 
-      {/* BottomNavBar — mobile, stitch */}
-      <nav className="md:hidden bg-surface-container fixed bottom-0 w-full z-50 rounded-t-xl border-t border-surface-variant flex justify-around items-center h-20 pb-safe">
-        {NAV_ITEMS.map((item) => {
-          const active = isActive(item.href);
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={cn(
-                'flex flex-col items-center justify-center active:scale-90 transition-all w-16',
-                active
-                  ? 'text-primary font-bold'
-                  : 'text-on-surface-variant hover:text-primary-fixed-dim'
-              )}
-            >
-              <MaterialIcon name={item.icon} filled={active} size={22} />
-              <span className="font-text-xs text-text-xs mt-1">{item.label}</span>
-            </Link>
-          );
-        })}
-      </nav>
+      <MobileBottomNav
+        items={navItems}
+        isActive={(href) => isActive(href)}
+        menuTitle={isGuest ? 'Browse' : 'Navigation'}
+      />
 
       <footer className="relative z-10 hidden w-full items-center justify-between gap-3 border-t border-outline-variant bg-surface-container-lowest px-4 py-2 text-[11px] md:ml-80 md:flex md:px-6">
         <span className="shrink-0 font-text-mono uppercase tracking-wide text-primary">

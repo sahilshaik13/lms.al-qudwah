@@ -123,6 +123,8 @@ export function CourseEnrollmentView({
   initialAvailableCoupons,
 }: CourseEnrollmentViewProps) {
   const { isAuthenticated } = useAuth();
+  const isGuest = !isAuthenticated;
+  const isPaidCourse = !isFreePrice(course.price);
   const sections = course.sections ?? [];
   const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>(() => {
     const first = sections[0]?.id;
@@ -275,7 +277,7 @@ export function CourseEnrollmentView({
                 sizes="(max-width: 1024px) 100vw, 66vw"
                 priority
               />
-              <div className="absolute bottom-0 left-0 z-20 w-full p-6 md:p-8">
+              <div className="absolute bottom-0 left-0 z-20 w-full p-4 sm:p-6 md:p-8">
                 <div className="mb-4 flex flex-wrap gap-2">
                   {category ? (
                     <span className="rounded-full border border-secondary/20 bg-surface-variant/80 px-3 py-1 font-text-mono text-text-mono text-secondary backdrop-blur">
@@ -288,7 +290,7 @@ export function CourseEnrollmentView({
                     {totalLessons === 1 ? '' : 's'}
                   </span>
                 </div>
-                <h1 className="mb-2 font-text-4xl text-text-4xl text-on-surface md:font-text-hero md:text-text-hero">
+                <h1 className="mb-2 font-text-3xl text-text-3xl text-on-surface sm:font-text-4xl sm:text-text-4xl md:font-text-hero md:text-text-hero">
                   {course.title}
                 </h1>
                 {categoryAr ? (
@@ -310,7 +312,7 @@ export function CourseEnrollmentView({
 
           {/* Curriculum */}
           <section className="flex flex-col gap-stack-md">
-            <div className="flex items-center justify-between border-b border-surface-variant pb-4">
+            <div className="flex flex-col gap-2 border-b border-surface-variant pb-4 sm:flex-row sm:items-center sm:justify-between">
               <h3 className="font-text-2xl text-text-2xl text-on-surface">Curriculum</h3>
               <span className="text-sm text-on-surface-variant">
                 {moduleCount} Module{moduleCount === 1 ? '' : 's'} · {totalLessons} Lesson
@@ -332,7 +334,7 @@ export function CourseEnrollmentView({
                     <button
                       type="button"
                       onClick={() => toggleModule(section.id)}
-                      className="group flex w-full items-center justify-between p-6 text-left transition-colors hover:bg-surface-variant/50"
+                      className="group flex w-full items-center justify-between p-4 text-left transition-colors hover:bg-surface-variant/50 sm:p-6"
                     >
                       <div className="flex items-center gap-4">
                         <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-surface-variant text-on-surface-variant transition-colors group-hover:text-primary">
@@ -437,13 +439,13 @@ export function CourseEnrollmentView({
 
         {/* Right: sticky enrollment */}
         <div className="relative min-w-0 lg:col-span-4">
-          <div className="sticky top-24 flex min-w-0 flex-col gap-6 overflow-hidden rounded-2xl border border-surface-variant bg-surface-container-low p-6 shadow-2xl shadow-black/50">
-            <div className="flex min-w-0 flex-wrap items-end justify-between gap-3 border-b border-surface-variant pb-6">
+          <div className="flex min-w-0 flex-col gap-6 overflow-hidden rounded-2xl border border-surface-variant bg-surface-container-low p-4 shadow-2xl shadow-black/50 sm:p-6 lg:sticky lg:top-24">
+            <div className="flex min-w-0 flex-wrap items-end justify-between gap-3 border-b border-surface-variant pb-4 sm:pb-6">
               <div>
                 <p className="mb-1 text-sm text-on-surface-variant">
                   {isFreePrice(course.price) ? 'No cost to enroll' : 'Course price'}
                 </p>
-                <h2 className="font-text-4xl text-text-4xl text-on-surface">{displayPrice}</h2>
+                <h2 className="font-text-3xl text-text-3xl text-on-surface sm:font-text-4xl sm:text-text-4xl">{displayPrice}</h2>
                 {couponPreview && !isFreePrice(course.price) ? (
                   <p className="text-xs text-on-surface-variant line-through mt-1">{priceDisplay}</p>
                 ) : null}
@@ -651,14 +653,24 @@ export function CourseEnrollmentView({
                 }
                 loading={processing || checkingEnrollment}
                 loadingText={checkingEnrollment ? 'Checking…' : 'Enrolling…'}
-                className="w-full rounded-xl py-4 font-text-xl text-text-xl shadow-[0_0_15px_rgba(126,217,158,0.25)] transition-transform active:scale-95"
+                className="w-full rounded-xl py-4 font-text-xl text-text-xl shadow-[0_0_15px_rgba(126,217,158,0.25)] transition-transform active:scale-95 text-black hover:text-black"
               >
-                {isFreePrice(course.price) ? 'Enroll Now' : 'Continue to Payment'}
+                {isGuest
+                  ? isPaidCourse
+                    ? 'Sign in to Purchase'
+                    : 'Sign up to Enroll Free'
+                  : isPaidCourse
+                    ? 'Continue to Payment'
+                    : 'Enroll Now'}
                 <MaterialIcon name="arrow_forward" size={22} />
               </ActionButton>
             )}
 
-            {isFreePrice(course.price) ? (
+            {isGuest && isPaidCourse ? (
+              <p className="mt-2 text-center text-xs text-on-surface-variant">
+                Browse as a guest — sign in or create an account to complete your purchase.
+              </p>
+            ) : isFreePrice(course.price) ? (
               <p className="mt-2 text-center text-xs text-on-surface-variant">
                 Free enrollment — start learning immediately after signing up.
               </p>

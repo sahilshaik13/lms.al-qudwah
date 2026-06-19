@@ -126,7 +126,7 @@ function CourseCatalogCard({
 
   return (
     <article className="bg-[#0F0F0F] border border-[#262626] rounded-xl overflow-hidden flex flex-col bento-hover transition-all duration-300 relative group">
-      <HeroWrapper {...heroProps}>
+      <HeroWrapper {...(heroProps as any)}>
         <div className="relative h-48 overflow-hidden">
           {thumbnailUrl ? (
             <img
@@ -211,7 +211,7 @@ function CourseCatalogCard({
               <button
                 type="button"
                 onClick={openCourse}
-                className="w-full py-3 rounded-lg font-text-base text-text-base border border-primary/30 bg-primary/10 text-primary font-semibold"
+                className="w-full py-3 rounded-lg font-text-base text-text-base border border-primary/30 bg-primary/10 text-primary font-semibold transition-all duration-200 hover:bg-primary hover:text-black hover:border-primary active:scale-[0.98]"
               >
                 Already enrolled
               </button>
@@ -224,17 +224,17 @@ function CourseCatalogCard({
           ) : (
             <ActionButton
               onClick={openCourse}
-              className="w-full py-3 rounded-lg font-text-base text-text-base"
+              className="w-full py-3 rounded-lg font-text-base text-text-base text-black hover:text-black"
             >
               Enroll Now
             </ActionButton>
           )
         ) : (
-          <div className="flex gap-2">
+          <div className="flex flex-col sm:flex-row gap-2">
             <NavActionButton
               href={detailHref}
               label="View"
-              className="flex-1 py-3 rounded-lg font-text-base text-text-base"
+              className="flex-1 py-3 rounded-lg font-text-base text-text-base !text-black hover:!text-black"
             />
             <NavActionButton
               href={editHref}
@@ -334,7 +334,7 @@ export function CourseCatalogView({
 
   return (
     <div className="max-w-7xl mx-auto w-full">
-      <div className="mb-stack-lg relative overflow-hidden rounded-xl border border-surface-variant bg-surface-container-low min-h-[300px] flex items-center p-padding-card">
+      <div className="mb-stack-lg relative overflow-hidden rounded-xl border border-surface-variant bg-surface-container-low min-h-[220px] sm:min-h-[280px] md:min-h-[300px] flex items-center p-4 sm:p-padding-card">
         <div className="absolute inset-0 z-0">
           <Image
             src={STITCH_IMAGES.catalogHero}
@@ -347,7 +347,7 @@ export function CourseCatalogView({
           <div className="absolute inset-0 bg-gradient-to-r from-background via-surface-container-low/80 to-transparent" />
         </div>
         <div className="relative z-10 max-w-2xl w-full">
-          <h1 className="font-text-hero text-text-hero text-primary mb-stack-sm tracking-tight">
+          <h1 className="font-text-3xl text-text-3xl text-primary mb-stack-sm tracking-tight sm:font-text-hero sm:text-text-hero">
             {heroTitle}
           </h1>
           <p className="font-text-base text-text-base text-on-surface-variant mb-stack-md max-w-lg">
@@ -371,7 +371,7 @@ export function CourseCatalogView({
             {variant === 'admin' ? (
               <Link
                 href="/admin/create-course"
-                className="bg-primary hover:bg-primary-fixed text-on-primary rounded-lg px-6 py-3 font-text-base text-text-base flex items-center justify-center gap-2 transition-colors whitespace-nowrap font-semibold"
+                className="bg-primary text-black hover:bg-primary-fixed-dim hover:text-black rounded-lg px-6 py-3 font-text-base text-text-base flex items-center justify-center gap-2 transition-all duration-200 active:scale-[0.98] whitespace-nowrap font-semibold w-full sm:w-auto"
               >
                 <MaterialIcon name="add" size={20} />
                 Create Course
@@ -461,10 +461,10 @@ export function CourseCatalogView({
             type="button"
             onClick={() => setActiveCategory(cat.id)}
             className={cn(
-              'font-text-sm text-text-sm px-5 py-2 rounded-full whitespace-nowrap border transition-colors',
+              'font-text-sm text-text-sm px-5 py-2 rounded-full whitespace-nowrap border transition-all duration-200 active:scale-[0.98]',
               activeCategory === cat.id
-                ? 'bg-primary text-on-primary border-primary font-medium'
-                : 'bg-surface-container hover:bg-surface-container-high text-on-surface border-surface-variant'
+                ? 'bg-primary text-black border-primary font-medium'
+                : 'bg-surface-container hover:bg-primary hover:text-black hover:border-primary text-on-surface border-surface-variant'
             )}
           >
             {cat.label}
@@ -486,7 +486,7 @@ export function CourseCatalogView({
           {variant === 'admin' && (
             <Link
               href="/admin/create-course"
-              className="inline-flex bg-primary hover:bg-primary-fixed text-on-primary font-text-base font-semibold px-6 py-3 rounded-lg transition-colors"
+              className="inline-flex bg-primary text-black hover:bg-primary-fixed-dim hover:text-black font-text-base font-semibold px-6 py-3 rounded-lg transition-all duration-200 active:scale-[0.98]"
             >
               Create your first course
             </Link>

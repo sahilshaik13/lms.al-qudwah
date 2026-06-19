@@ -193,31 +193,18 @@ export interface RetentionBucket {
   view_count: number;
 }
 
-export interface LessonComment {
-  id: string;
-  lesson_id: string;
-  user_id: string;
-  user_name: string;
-  body: string;
-  created_at: string;
-}
-
 export interface LessonAnalytics {
   lesson_id: string;
   lesson_title: string;
   unique_viewers: number;
   total_watch_seconds: number;
   completed_count: number;
-  likes: number;
-  dislikes: number;
-  comments_count: number;
   peak_seconds: number | null;
   peak_drop_off_seconds: number | null;
   retention: RetentionBucket[];
   skip_forward: RetentionBucket[];
   skip_backward: RetentionBucket[];
   drop_offs: RetentionBucket[];
-  comments: LessonComment[];
 }
 
 export interface Payment {
@@ -267,8 +254,6 @@ export interface TimeseriesPoint {
   enrollments: number;
   revenue: number;
   completions: number;
-  likes: number;
-  comments: number;
   watch_seconds: number;
   unique_viewers: number;
 }
@@ -287,8 +272,6 @@ export interface VideoAnalyticsSummary {
   unique_viewers: number;
   total_watch_seconds: number;
   completed_count: number;
-  likes: number;
-  comments_count: number;
 }
 
 export interface LessonSearchResult {

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Hls from 'hls.js';
 import { FastForward, Rewind } from 'lucide-react';
-import { apiFetch } from '@/lib/api-client';
+import { apiFetch, claimVideoPlayback, getVideoPlaybackStatus, heartbeatVideoPlayback, releaseVideoPlayback } from '@/lib/api-client';
 import { LessonChapters } from '@/components/lesson-chapters';
 import { MaterialIcon } from '@/components/lms/material-icon';
 import type { LessonChapter } from '@/lib/types';
@@ -58,7 +58,7 @@ interface CaptionTrack {
 
 export function VideoPlayer({
   courseId: _courseId,
-  lessonId: _lessonId,
+  lessonId,
   title,
   embedPath,
   watchPath,
@@ -114,9 +114,88 @@ export function VideoPlayer({
   const [muted, setMuted] = useState(false);
   const [captionTracks, setCaptionTracks] = useState<CaptionTrack[]>([]);
   const [activeCaption, setActiveCaption] = useState<number | null>(null);
+  const [playbackBlocked, setPlaybackBlocked] = useState<{
+    message: string;
+    holder_device_label?: string | null;
+  } | null>(null);
+  const lockHeartbeatRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
+  const playbackLockEnabled = Boolean(watchPath && lessonId);
   const stitchUi = variant === 'stitch';
   const speedOptions = [0.75, 1, 1.25, 1.5, 2];
+
+  const stopLockHeartbeat = useCallback(() => {
+    if (lockHeartbeatRef.current) {
+      clearInterval(lockHeartbeatRef.current);
+      lockHeartbeatRef.current = null;
+    }
+  }, []);
+
+  const applyPlaybackLockResult = useCallback(
+    (result: Awaited<ReturnType<typeof claimVideoPlayback>>) => {
+      if (result.allowed) {
+        setPlaybackBlocked(null);
+        return true;
+      }
+      setPlaybackBlocked({
+        message:
+          result.message ??
+          'This video is being watched on another device. Close playback there to continue here.',
+        holder_device_label: result.holder_device_label,
+      });
+      return false;
+    },
+    []
+  );
+
+  const claimBeforePlay = useCallback(async () => {
+    if (!playbackLockEnabled) return true;
+    try {
+      const result = await claimVideoPlayback(lessonId);
+      return applyPlaybackLockResult(result);
+    } catch {
+      return true;
+    }
+  }, [applyPlaybackLockResult, lessonId, playbackLockEnabled]);
+
+  const startLockHeartbeat = useCallback(() => {
+    if (!playbackLockEnabled) return;
+    stopLockHeartbeat();
+    lockHeartbeatRef.current = setInterval(() => {
+      void heartbeatVideoPlayback(lessonId).then((result) => {
+        if (!result.allowed) {
+          videoRef.current?.pause();
+          applyPlaybackLockResult(result);
+          stopLockHeartbeat();
+        }
+      });
+    }, 8000);
+  }, [applyPlaybackLockResult, lessonId, playbackLockEnabled, stopLockHeartbeat]);
+
+  useEffect(() => {
+    if (!playbackLockEnabled) return;
+    let cancelled = false;
+    void getVideoPlaybackStatus().then((result) => {
+      if (cancelled) return;
+      if (result.blocked) {
+        applyPlaybackLockResult({
+          allowed: false,
+          holder_device_label: result.holder_device_label,
+          message: result.message,
+        });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [applyPlaybackLockResult, lessonId, playbackLockEnabled]);
+
+  useEffect(() => {
+    return () => {
+      stopLockHeartbeat();
+      if (playbackLockEnabled) void releaseVideoPlayback();
+    };
+  }, [lessonId, playbackLockEnabled, stopLockHeartbeat]);
 
   const resetControlsHide = useCallback(() => {
     setControlsVisible(true);
@@ -486,13 +565,22 @@ export function VideoPlayer({
           ? 'volume_down'
           : 'volume_up';
 
-  const togglePlay = useCallback(() => {
+  const togglePlay = useCallback(async () => {
     const video = videoRef.current;
     if (!video) return;
-    if (video.paused) void video.play();
-    else video.pause();
+    if (video.paused) {
+      const allowed = await claimBeforePlay();
+      if (!allowed) return;
+      try {
+        await video.play();
+      } catch {
+        // Autoplay or lock race — ignore
+      }
+    } else {
+      video.pause();
+    }
     resetControlsHide();
-  }, [resetControlsHide]);
+  }, [claimBeforePlay, resetControlsHide]);
 
   const positionFromClientX = useCallback(
     (clientX: number) => {
@@ -628,24 +716,38 @@ export function VideoPlayer({
           applyVolume(volume, muted);
           void applyResumePosition();
         }}
-        onPlay={() => {
-          isPlayingRef.current = true;
-          setIsPlaying(true);
-          stopCountdown();
-          startPolling();
-          resetControlsHide();
+        onPlay={(event) => {
+          void (async () => {
+            if (playbackLockEnabled) {
+              const allowed = await claimBeforePlay();
+              if (!allowed) {
+                event.currentTarget.pause();
+                return;
+              }
+            }
+            isPlayingRef.current = true;
+            setIsPlaying(true);
+            stopCountdown();
+            startPolling();
+            startLockHeartbeat();
+            resetControlsHide();
+          })();
         }}
         onPause={() => {
           isPlayingRef.current = false;
           setIsPlaying(false);
           setControlsVisible(true);
           stopPolling();
+          stopLockHeartbeat();
+          if (playbackLockEnabled) void releaseVideoPlayback();
         }}
         onEnded={() => {
           isPlayingRef.current = false;
           setIsPlaying(false);
           setControlsVisible(true);
           stopPolling();
+          stopLockHeartbeat();
+          if (playbackLockEnabled) void releaseVideoPlayback();
           if (onEnded) startCountdown();
         }}
         onTimeUpdate={() => {
@@ -671,6 +773,40 @@ export function VideoPlayer({
         aria-label={title}
         data-testid="lesson-video-element"
       />
+
+      {playbackBlocked && (
+        <div
+          className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-4 bg-black/85 px-6 text-center text-white"
+          data-testid="playback-lock-overlay"
+        >
+          <MaterialIcon name="devices" size={40} className="text-primary" />
+          <p className="max-w-md text-lg font-semibold">{playbackBlocked.message}</p>
+          {playbackBlocked.holder_device_label ? (
+            <p className="text-sm text-white/70">
+              Active on: {playbackBlocked.holder_device_label}
+            </p>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => {
+              void getVideoPlaybackStatus().then((result) => {
+                if (!result.blocked) {
+                  setPlaybackBlocked(null);
+                } else {
+                  applyPlaybackLockResult({
+                    allowed: false,
+                    holder_device_label: result.holder_device_label,
+                    message: result.message,
+                  });
+                }
+              });
+            }}
+            className="rounded-full border border-white/30 px-5 py-2 text-sm font-semibold hover:bg-white/10"
+          >
+            Check again
+          </button>
+        </div>
+      )}
 
       {autoAdvance !== null && (
         <div

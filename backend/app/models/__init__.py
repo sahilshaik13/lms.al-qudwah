@@ -20,6 +20,8 @@ from app.models.course_review import CourseReview
 from app.models.course_announcement import CourseAnnouncement
 from app.models.coupon import Coupon
 from app.models.cookie_consent import CookieConsentRecord
+from app.models.user_device_session import UserDeviceSession
+from app.models.video_playback_lock import VideoPlaybackLock
 from sqlalchemy.orm import relationship
 
 # Add relationships to User model after all models are imported

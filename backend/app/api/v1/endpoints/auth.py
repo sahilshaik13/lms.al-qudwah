@@ -2,11 +2,12 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_active_user, ACCESS_TOKEN_COOKIE
+from app.api.deps import get_current_active_user, get_optional_current_user, ACCESS_TOKEN_COOKIE
 from app.core.config import settings
 from app.db.base import get_db
 from app.models.user import LoginMethod, User
 from app.schemas.auth import (
+    DeviceSessionResponse,
     ForgotPasswordRequest,
     LoginMethodsResponse,
     LoginRequest,
@@ -29,6 +30,16 @@ from app.services.auth_service import (
     register_user,
     request_password_reset,
     update_user_settings,
+)
+from app.services.device_session_service import (
+    DEVICE_SESSION_COOKIE,
+    clear_device_session_cookie,
+    ensure_device_session,
+    list_device_sessions,
+    register_device_session,
+    revoke_current_device_session,
+    revoke_device_session,
+    set_device_session_cookie,
 )
 
 router = APIRouter()
@@ -111,6 +122,30 @@ def _clear_auth_cookies(response: Response) -> None:
         domain=settings.COOKIE_DOMAIN,
         path="/",
     )
+    clear_device_session_cookie(response)
+
+
+def _parse_device_session_id(request: Request):
+    from uuid import UUID
+
+    raw = request.cookies.get(DEVICE_SESSION_COOKIE)
+    if not raw:
+        return None
+    try:
+        return UUID(raw)
+    except ValueError:
+        return None
+
+
+def _attach_device_session(
+    response: Response,
+    db: Session,
+    user: User,
+    request: Request,
+) -> None:
+    device_session = register_device_session(db, user.id, request)
+    db.commit()
+    set_device_session_cookie(response, device_session.id)
 
 
 @router.post("/register", response_model=MessageResponse)
@@ -127,7 +162,12 @@ def login_methods(email: str = Query(...), db: Session = Depends(get_db)):
 
 
 @router.post("/login", response_model=Token)
-def login_json(payload: LoginRequest, response: Response, db: Session = Depends(get_db)):
+def login_json(
+    payload: LoginRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
     access_token, refresh_token, user = login_user(
         db=db,
         email=payload.email,
@@ -139,6 +179,7 @@ def login_json(payload: LoginRequest, response: Response, db: Session = Depends(
     _set_auth_cookies(
         response, access_token, refresh_token, user_role=str(user.role)
     )
+    _attach_device_session(response, db, user, request)
     return Token(
         access_token=access_token,
         token_type="bearer",
@@ -148,6 +189,7 @@ def login_json(payload: LoginRequest, response: Response, db: Session = Depends(
 
 @router.post("/login/form", response_model=Token)
 def login_form(
+    request: Request,
     response: Response,
     form_data: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db),
@@ -161,6 +203,7 @@ def login_form(
     _set_auth_cookies(
         response, access_token, refresh_token, user_role=str(user.role)
     )
+    _attach_device_session(response, db, user, request)
     return Token(
         access_token=access_token,
         token_type="bearer",
@@ -171,6 +214,7 @@ def login_form(
 @router.post("/oauth/callback", response_model=Token)
 def oauth_callback(
     payload: OAuthCallbackRequest,
+    request: Request,
     response: Response,
     db: Session = Depends(get_db),
 ):
@@ -181,6 +225,7 @@ def oauth_callback(
     _set_auth_cookies(
         response, access_token, refresh_token, user_role=str(user.role)
     )
+    _attach_device_session(response, db, user, request)
     return Token(
         access_token=access_token,
         token_type="bearer",
@@ -203,6 +248,10 @@ def refresh_session(request: Request, response: Response, db: Session = Depends(
     _set_auth_cookies(
         response, access_token, new_refresh, user_role=str(user.role)
     )
+    session_id = _parse_device_session_id(request)
+    device_session = ensure_device_session(db, user.id, session_id, request)
+    db.commit()
+    set_device_session_cookie(response, device_session.id)
     return Token(
         access_token=access_token,
         token_type="bearer",
@@ -211,7 +260,11 @@ def refresh_session(request: Request, response: Response, db: Session = Depends(
 
 
 @router.post("/logout", response_model=MessageResponse)
-def logout(response: Response):
+def logout(request: Request, response: Response, db: Session = Depends(get_db)):
+    user = get_optional_current_user(request, db)
+    if user:
+        revoke_current_device_session(db, user.id, _parse_device_session_id(request))
+        db.commit()
     _clear_auth_cookies(response)
     return MessageResponse(message="Signed out")
 
@@ -235,6 +288,8 @@ def reset_password(payload: ResetPasswordRequest):
 
 @router.get("/me", response_model=UserResponse)
 def get_me(
+    request: Request,
+    response: Response,
     current_user: User = Depends(get_current_active_user),
     db: Session = Depends(get_db),
 ):
@@ -242,7 +297,11 @@ def get_me(
         from app.services.learning_activity_service import touch_student_session_today
 
         touch_student_session_today(db, current_user.id)
-        db.commit()
+    session_id = _parse_device_session_id(request)
+    device_session = ensure_device_session(db, current_user.id, session_id, request)
+    db.commit()
+    if session_id != device_session.id:
+        set_device_session_cookie(response, device_session.id)
     return UserResponse.model_validate(current_user)
 
 
@@ -264,3 +323,33 @@ def update_settings(
 ):
     updated = update_user_settings(db, current_user, payload)
     return UserResponse.model_validate(updated)
+
+
+@router.get("/sessions", response_model=list[DeviceSessionResponse])
+def list_sessions(
+    request: Request,
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+):
+    sessions = list_device_sessions(db, current_user.id, _parse_device_session_id(request))
+    db.commit()
+    return [DeviceSessionResponse.model_validate(item) for item in sessions]
+
+
+@router.delete("/sessions/{session_id}", response_model=MessageResponse)
+def revoke_session(
+    session_id: str,
+    request: Request,
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+):
+    from uuid import UUID
+
+    revoke_device_session(
+        db,
+        current_user.id,
+        UUID(session_id),
+        _parse_device_session_id(request),
+    )
+    db.commit()
+    return MessageResponse(message="Device signed out")

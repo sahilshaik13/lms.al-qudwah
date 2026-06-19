@@ -1,9 +1,12 @@
+from uuid import UUID
+
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.db.base import get_db
 from app.models.user import User
 from app.services.auth_service import get_user_from_token
+from app.services.device_session_service import DEVICE_SESSION_COOKIE, validate_device_session
 
 ACCESS_TOKEN_COOKIE = "access_token"
 
@@ -29,7 +32,15 @@ def get_current_user(
     db: Session = Depends(get_db),
 ) -> User:
     token = _extract_token(request)
-    return get_user_from_token(db, token)
+    user = get_user_from_token(db, token)
+    raw = request.cookies.get(DEVICE_SESSION_COOKIE)
+    if raw:
+        try:
+            validate_device_session(db, user.id, UUID(raw))
+            db.commit()
+        except ValueError:
+            pass
+    return user
 
 
 def get_current_active_user(current_user: User = Depends(get_current_user)) -> User:

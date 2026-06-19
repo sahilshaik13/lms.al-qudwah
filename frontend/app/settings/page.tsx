@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
-import { updateUserSettings } from '@/lib/api-client';
+import { updateUserSettings, listDeviceSessions, revokeDeviceSession, type DeviceSession } from '@/lib/api-client';
 import { useResolvedProfileAvatar } from '@/hooks/use-resolved-profile-avatar';
 import { StudentShell } from '@/components/lms/student-shell';
 import { PageHeader } from '@/components/lms/page-header';
@@ -27,6 +27,10 @@ export default function SettingsPage() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [saving, setSaving] = useState(false);
+  const [devices, setDevices] = useState<DeviceSession[]>([]);
+  const [devicesLoading, setDevicesLoading] = useState(false);
+  const [devicesError, setDevicesError] = useState('');
+  const [revokingId, setRevokingId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!loading && !isAuthenticated) router.replace('/auth/login');
@@ -41,6 +45,38 @@ export default function SettingsPage() {
     setSavedName(name);
     setSavedPhone(phone);
   }, [user]);
+
+  useEffect(() => {
+    if (activeTab !== 'Account & Security' || !isAuthenticated) return;
+    setDevicesLoading(true);
+    setDevicesError('');
+    void listDeviceSessions()
+      .then(setDevices)
+      .catch((err: unknown) => {
+        setDevicesError(err instanceof Error ? err.message : 'Failed to load devices');
+      })
+      .finally(() => setDevicesLoading(false));
+  }, [activeTab, isAuthenticated]);
+
+  const handleRevokeDevice = async (sessionId: string) => {
+    setRevokingId(sessionId);
+    setDevicesError('');
+    try {
+      await revokeDeviceSession(sessionId);
+      setDevices((prev) => prev.filter((device) => device.id !== sessionId));
+      setSuccess('Device signed out');
+    } catch (err: unknown) {
+      setDevicesError(err instanceof Error ? err.message : 'Failed to sign out device');
+    } finally {
+      setRevokingId(null);
+    }
+  };
+
+  const formatLastSeen = (value: string) => {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return value;
+    return date.toLocaleString();
+  };
 
   const isDirty = useMemo(
     () => fullName !== savedName || phoneNumber !== savedPhone,
@@ -208,6 +244,58 @@ export default function SettingsPage() {
               </button>
             </div>
           </form>
+        </section>
+      ) : activeTab === 'Account & Security' ? (
+        <section className="surface-container rounded-xl border border-outline-variant p-padding-card max-w-2xl">
+          <h3 className="font-text-xl text-text-xl text-on-surface mb-2">Signed-in devices</h3>
+          <p className="font-text-sm text-text-sm text-on-surface-variant mb-stack-md">
+            You can stay signed in on multiple devices. Course video plays on one device at a time.
+            Sign out devices you no longer use.
+          </p>
+
+          {devicesError && (
+            <p className="mb-4 font-text-sm text-text-sm text-destructive border border-destructive/30 bg-destructive/10 rounded-lg px-4 py-3">
+              {devicesError}
+            </p>
+          )}
+
+          {devicesLoading ? (
+            <p className="font-text-sm text-on-surface-variant">Loading devices…</p>
+          ) : devices.length === 0 ? (
+            <p className="font-text-sm text-on-surface-variant">No active devices found.</p>
+          ) : (
+            <ul className="flex flex-col gap-3">
+              {devices.map((device) => (
+                <li
+                  key={device.id}
+                  className="flex items-center justify-between gap-4 rounded-lg border border-outline-variant bg-surface-container-low px-4 py-3"
+                >
+                  <div className="min-w-0">
+                    <p className="font-text-sm text-text-sm font-semibold text-on-surface truncate">
+                      {device.device_label}
+                      {device.is_current ? (
+                        <span className="ml-2 text-primary font-medium">(This device)</span>
+                      ) : null}
+                    </p>
+                    <p className="font-text-xs text-text-xs text-on-surface-variant mt-1">
+                      Last active {formatLastSeen(device.last_seen_at)}
+                      {device.ip_address ? ` · ${device.ip_address}` : ''}
+                    </p>
+                  </div>
+                  {!device.is_current ? (
+                    <button
+                      type="button"
+                      disabled={revokingId === device.id}
+                      onClick={() => void handleRevokeDevice(device.id)}
+                      className="shrink-0 rounded-md border border-outline-variant px-3 py-1.5 font-text-xs text-text-xs text-on-surface-variant hover:border-destructive hover:text-destructive transition-colors disabled:opacity-50"
+                    >
+                      {revokingId === device.id ? 'Signing out…' : 'Sign out'}
+                    </button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       ) : (
         <p className="font-text-sm text-on-surface-variant">

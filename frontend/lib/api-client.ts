@@ -316,6 +316,62 @@ export async function updateUserSettings(payload: UserSettingsPayload): Promise<
   });
 }
 
+export interface DeviceSession {
+  id: string;
+  device_label: string;
+  ip_address?: string | null;
+  last_seen_at: string;
+  created_at: string;
+  is_current: boolean;
+}
+
+export interface VideoPlaybackLockResult {
+  allowed: boolean;
+  holder_device_label?: string | null;
+  message?: string | null;
+  blocked?: boolean;
+  is_holder?: boolean;
+}
+
+export async function listDeviceSessions(): Promise<DeviceSession[]> {
+  return apiFetch<DeviceSession[]>("/auth/sessions");
+}
+
+export async function revokeDeviceSession(sessionId: string): Promise<void> {
+  await apiFetch<{ message: string }>(`/auth/sessions/${sessionId}`, {
+    method: "DELETE",
+  });
+}
+
+export async function claimVideoPlayback(lessonId: string): Promise<VideoPlaybackLockResult> {
+  return apiFetch<VideoPlaybackLockResult>("/student/video-playback/claim", {
+    method: "POST",
+    body: JSON.stringify({ lesson_id: lessonId }),
+    suppressGlobalError: true,
+  });
+}
+
+export async function heartbeatVideoPlayback(lessonId: string): Promise<VideoPlaybackLockResult> {
+  return apiFetch<VideoPlaybackLockResult>("/student/video-playback/heartbeat", {
+    method: "POST",
+    body: JSON.stringify({ lesson_id: lessonId }),
+    suppressGlobalError: true,
+  });
+}
+
+export async function releaseVideoPlayback(): Promise<void> {
+  await apiFetch<VideoPlaybackLockResult>("/student/video-playback/release", {
+    method: "POST",
+    suppressGlobalError: true,
+  });
+}
+
+export async function getVideoPlaybackStatus(): Promise<VideoPlaybackLockResult> {
+  return apiFetch<VideoPlaybackLockResult>("/student/video-playback/status", {
+    suppressGlobalError: true,
+  });
+}
+
 // Legacy helpers
 export async function login(email: string, password: string): Promise<TokenResponse> {
   return loginWithMethod({ email, method: "email_password", password });

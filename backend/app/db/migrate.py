@@ -381,6 +381,29 @@ def run_migrations() -> None:
         "CREATE INDEX IF NOT EXISTS idx_coupons_code ON coupons(code)",
         "ALTER TABLE enrollments ADD COLUMN IF NOT EXISTS coupon_id UUID REFERENCES coupons(id) ON DELETE SET NULL",
         "ALTER TABLE coupons ADD COLUMN IF NOT EXISTS first_enrollment_only BOOLEAN DEFAULT FALSE",
+        """
+        CREATE TABLE IF NOT EXISTS user_device_sessions (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            device_label VARCHAR(120) NOT NULL,
+            user_agent TEXT,
+            ip_address VARCHAR(64),
+            last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            revoked_at TIMESTAMPTZ
+        )
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_user_device_sessions_user ON user_device_sessions (user_id, last_seen_at DESC)",
+        """
+        CREATE TABLE IF NOT EXISTS video_playback_locks (
+            user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+            holder_session_id UUID NOT NULL REFERENCES user_device_sessions(id) ON DELETE CASCADE,
+            lesson_id UUID REFERENCES lessons(id) ON DELETE SET NULL,
+            device_label VARCHAR(120) NOT NULL,
+            last_heartbeat_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+        """,
     ]
 
     with engine.begin() as conn:

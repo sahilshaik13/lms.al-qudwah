@@ -118,6 +118,27 @@ class MessageResponse(BaseModel):
     message: str
 
 
+class DeviceSessionResponse(BaseModel):
+    id: UUID
+    device_label: str
+    ip_address: Optional[str] = None
+    last_seen_at: datetime
+    created_at: datetime
+    is_current: bool = False
+
+
+class VideoPlaybackClaimRequest(BaseModel):
+    lesson_id: Optional[UUID] = None
+
+
+class VideoPlaybackLockResponse(BaseModel):
+    allowed: bool
+    holder_device_label: Optional[str] = None
+    message: Optional[str] = None
+    is_holder: Optional[bool] = None
+    blocked: Optional[bool] = None
+
+
 class ForgotPasswordRequest(BaseModel):
     email: EmailStr
 

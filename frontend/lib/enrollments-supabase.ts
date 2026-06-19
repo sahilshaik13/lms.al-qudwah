@@ -58,7 +58,7 @@ export function readEnrollmentsCache(userId: string): Enrollment[] | null {
     enrollmentsCacheKey(userId),
     DEFAULT_CACHE_TTL_MS
   );
-  if (!entry || entry.stale) return null;
+  if (!entry) return null;
   return entry.data;
 }
 

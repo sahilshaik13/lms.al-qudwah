@@ -856,17 +856,15 @@ export function VideoPlayer({
 
           <div
             className={cn(
-              'absolute inset-0 z-20 flex items-center justify-center gap-6 transition-opacity duration-300',
-              controlsVisible || !isPlaying
-                ? 'opacity-100'
-                : 'opacity-0 pointer-events-none'
+              'absolute inset-0 z-20 flex items-center justify-center gap-6 pointer-events-none transition-opacity duration-300',
+              controlsVisible || !isPlaying ? 'opacity-100' : 'opacity-0'
             )}
           >
             <button
               type="button"
               aria-label="Rewind 5 seconds"
               onClick={() => handleSeekBy(-5)}
-              className="w-11 h-11 rounded-full flex items-center justify-center text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)] hover:text-primary bg-transparent"
+              className="pointer-events-auto w-11 h-11 rounded-full flex items-center justify-center text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)] hover:text-primary bg-transparent"
             >
               <MaterialIcon name="replay_5" size={28} />
             </button>
@@ -874,7 +872,7 @@ export function VideoPlayer({
               type="button"
               aria-label={isPlaying ? 'Pause' : 'Play'}
               onClick={togglePlay}
-              className="w-14 h-14 rounded-full flex items-center justify-center text-black bg-primary hover:bg-primary-fixed shadow-lg shadow-primary/20"
+              className="pointer-events-auto w-14 h-14 rounded-full flex items-center justify-center text-black bg-primary hover:bg-primary-fixed shadow-lg shadow-primary/20"
             >
               <MaterialIcon name={isPlaying ? 'pause' : 'play_arrow'} size={32} filled />
             </button>
@@ -882,7 +880,7 @@ export function VideoPlayer({
               type="button"
               aria-label="Forward 5 seconds"
               onClick={() => handleSeekBy(5)}
-              className="w-11 h-11 rounded-full flex items-center justify-center text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)] hover:text-primary bg-transparent"
+              className="pointer-events-auto w-11 h-11 rounded-full flex items-center justify-center text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)] hover:text-primary bg-transparent"
             >
               <MaterialIcon name="forward_5" size={28} />
             </button>
@@ -946,14 +944,24 @@ export function VideoPlayer({
             </div>
 
             <div className="flex justify-between items-center w-full font-text-mono text-xs font-bold text-white drop-shadow-[0_1px_4px_rgba(0,0,0,1)]">
-              <div className="flex items-center gap-1 sm:gap-1.5 leading-tight text-[10px] sm:text-xs">
-                <span className="tabular-nums tracking-wide">
-                  {formatClock(Math.floor(displayTime))}
-                </span>
-                <span className="text-white/60">/</span>
-                <span className="tabular-nums tracking-wide text-white/80">
-                  {duration > 0 ? formatClock(Math.floor(duration)) : '0:00'}
-                </span>
+              <div className="flex items-center gap-2 sm:gap-3 leading-tight text-[10px] sm:text-xs">
+                <button
+                  type="button"
+                  onClick={togglePlay}
+                  aria-label={isPlaying ? 'Pause' : 'Play'}
+                  className="hover:text-primary flex items-center justify-center p-1"
+                >
+                  <MaterialIcon name={isPlaying ? 'pause' : 'play_arrow'} size={24} />
+                </button>
+                <div className="flex items-center gap-1 sm:gap-1.5">
+                  <span className="tabular-nums tracking-wide">
+                    {formatClock(Math.floor(displayTime))}
+                  </span>
+                  <span className="text-white/60">/</span>
+                  <span className="tabular-nums tracking-wide text-white/80">
+                    {duration > 0 ? formatClock(Math.floor(duration)) : '0:00'}
+                  </span>
+                </div>
               </div>
               <div className="flex items-center gap-1 sm:gap-3">
                 <div className="group/vol flex items-center gap-1.5">

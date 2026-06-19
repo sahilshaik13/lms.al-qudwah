@@ -8,12 +8,38 @@ import { useSupabaseRealtimeToken } from '@/hooks/use-supabase-realtime-token';
 import { useAuth } from '@/lib/auth-context';
 import type { Certificate } from '@/lib/types';
 
+const cachedCertsByUserId: Record<string, Certificate[]> = {};
+const lastFetchByUserId: Record<string, number> = {};
+const CACHE_TTL_MS = 60_000; // 1 minute
+
 export function useMyCertificates() {
   const { user } = useAuth();
   const authReady = useAuthReady();
   const realtimeToken = useSupabaseRealtimeToken();
-  const [certs, setCerts] = useState<Certificate[]>([]);
-  const [loading, setLoading] = useState(true);
+
+  // Initialize from cache if available
+  const initialCerts = user?.id ? (cachedCertsByUserId[user.id] ?? []) : [];
+  const hasCache = user?.id ? !!cachedCertsByUserId[user.id] : false;
+
+  const [certs, setCerts] = useState<Certificate[]>(initialCerts);
+  const [loading, setLoading] = useState(!hasCache);
+
+  // Sync state if user changes
+  useEffect(() => {
+    if (user?.id) {
+      const cached = cachedCertsByUserId[user.id];
+      if (cached) {
+        setCerts(cached);
+        setLoading(false);
+      } else {
+        setCerts([]);
+        setLoading(true);
+      }
+    } else {
+      setCerts([]);
+      setLoading(false);
+    }
+  }, [user?.id]);
 
   const refresh = useCallback(
     async (silent = false) => {
@@ -21,6 +47,8 @@ export function useMyCertificates() {
       if (!silent) setLoading(true);
       try {
         const data = await getMyCertificates();
+        cachedCertsByUserId[user.id] = data;
+        lastFetchByUserId[user.id] = Date.now();
         setCerts(data);
       } catch {
         if (!silent) setCerts([]);
@@ -32,13 +60,15 @@ export function useMyCertificates() {
   );
 
   useEffect(() => {
-    if (!user?.id || !authReady) {
-      setCerts([]);
-      setLoading(false);
-      return;
-    }
+    if (!user?.id || !authReady) return;
 
-    void refresh();
+    // Check TTL
+    const lastFetch = lastFetchByUserId[user.id] || 0;
+    const isStale = Date.now() - lastFetch > CACHE_TTL_MS;
+
+    if (isStale || !cachedCertsByUserId[user.id]) {
+      void refresh(!!cachedCertsByUserId[user.id]); // silent refresh if we have stale cache
+    }
 
     if (!realtimeToken) return;
 

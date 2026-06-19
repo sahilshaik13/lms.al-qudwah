@@ -55,7 +55,7 @@ export function useStudentEnrollments(userId: string | undefined) {
 
     const cached = readEnrollmentsCache(userId);
     const cacheHasCourseMeta = Boolean(
-      cached?.length && cached.every((e) => e.courses?.title)
+      cached && (cached.length === 0 || cached.every((e) => e.courses?.title))
     );
     if (cached && cacheHasCourseMeta) {
       setEnrollments(cached);

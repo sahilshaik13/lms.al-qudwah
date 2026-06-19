@@ -66,7 +66,7 @@ export default function CertificatesPage() {
         <ul className="flex flex-col gap-gutter-grid">
           {certs.map((cert) => (
             <li key={cert.id}>
-              <article className="bg-surface-container rounded-xl border border-surface-variant p-padding-card flex flex-col sm:flex-row sm:items-center justify-between gap-stack-md hover:border-outline-variant transition-colors">
+              <article className="bg-surface-container rounded-xl border border-surface-variant p-padding-card flex flex-row items-center justify-between gap-4 hover:border-outline-variant transition-colors">
                 <div className="flex items-start gap-4 min-w-0">
                   <div className="w-12 h-12 shrink-0 rounded-full bg-secondary-container/20 text-secondary flex items-center justify-center">
                     <MaterialIcon name="workspace_premium" filled size={24} />

@@ -159,7 +159,7 @@ class TestPreviewEmbed:
 
 # ---------- Progress recompute ----------
 class TestProgressRecompute:
-    def test_mark_lesson_complete_updates_progress(self):
+    def test_watch_lesson_updates_progress(self):
         s, _ = _login_session()
         # Find this student's enrollment for the seeded course
         r = s.get(f"{API}/student/my-enrollments")
@@ -168,14 +168,14 @@ class TestProgressRecompute:
         match = [e for e in enrolls if str(e.get("course_id")) == COURSE_ID]
         assert match, f"enrollment not found: {enrolls}"
         enrollment = match[0]
-        enrollment_id = enrollment["id"]
         initial_progress = enrollment.get("progress_percentage")
 
-        # Mark the preview lesson complete (idempotent)
+        # Simulate watching the preview lesson
         r2 = s.post(
-            f"{API}/student/{enrollment_id}/progress/{PREVIEW_LESSON_ID}/complete"
+            f"{API}/student/courses/{COURSE_ID}/lessons/{PREVIEW_LESSON_ID}/watch",
+            json={"position_seconds": 9999}  # Watch a long duration to ensure it exceeds 95%
         )
-        assert r2.status_code in (200, 201, 204), f"complete failed: {r2.status_code} {r2.text}"
+        assert r2.status_code in (200, 201, 204), f"watch failed: {r2.status_code} {r2.text}"
 
         # Re-fetch
         r3 = s.get(f"{API}/student/my-enrollments")
@@ -184,13 +184,13 @@ class TestProgressRecompute:
         new_progress = e3.get("progress_percentage")
         assert new_progress is not None, f"progress_percentage missing on enrollment: {e3}"
         # progress must be >= initial and > 0
-        assert float(new_progress) > 0, f"progress not > 0 after completing a lesson: {new_progress}"
+        assert float(new_progress) > 0, f"progress not > 0 after watching a lesson: {new_progress}"
         if initial_progress is not None:
             assert float(new_progress) >= float(initial_progress) - 0.001, (
                 f"progress regressed: {initial_progress} -> {new_progress}"
             )
 
-    def test_completing_all_lessons_sets_status_completed(self):
+    def test_watching_all_lessons_sets_status_completed(self):
         s, _ = _login_session()
         # Fetch the course lessons
         cr = requests.get(f"{API}/courses/public/{COURSE_ID}")
@@ -202,17 +202,13 @@ class TestProgressRecompute:
         lessons = lessons or data.get("lessons", [])
         assert lessons, "no lessons in seeded course"
 
-        r = s.get(f"{API}/student/my-enrollments")
-        assert r.status_code == 200
-        enr = [e for e in r.json() if str(e.get("course_id")) == COURSE_ID][0]
-        enrollment_id = enr["id"]
-
-        # Complete every lesson (idempotent)
+        # Watch every lesson
         for l in lessons:
             rc = s.post(
-                f"{API}/student/{enrollment_id}/progress/{l['id']}/complete"
+                f"{API}/student/courses/{COURSE_ID}/lessons/{l['id']}/watch",
+                json={"position_seconds": 99999}
             )
-            assert rc.status_code in (200, 201, 204), f"complete {l['id']} failed: {rc.status_code} {rc.text}"
+            assert rc.status_code in (200, 201, 204), f"watch {l['id']} failed: {rc.status_code} {rc.text}"
 
         r3 = s.get(f"{API}/student/my-enrollments")
         assert r3.status_code == 200

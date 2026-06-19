@@ -101,16 +101,16 @@ function ArchiveListCard({
       type="button"
       onClick={onSelect}
       className={cn(
-        'glass-panel-archive p-padding-card rounded-xl border-l-4 text-left w-full transition-all group',
+        'glass-panel-archive p-3 sm:p-padding-card rounded-xl border-l-4 text-left w-full transition-all group',
         selected
           ? 'border-l-primary bg-surface-container-high'
           : 'border-l-transparent hover:bg-surface-container-high'
       )}
     >
-      <div className="flex justify-between items-start mb-3 gap-2">
+      <div className="flex justify-between items-start mb-2 sm:mb-3 gap-2">
         <span
           className={cn(
-            'font-text-mono text-text-xs px-2 py-0.5 rounded border uppercase tracking-wide',
+            'font-text-mono text-[10px] sm:text-text-xs px-2 py-0.5 rounded border uppercase tracking-wide',
             selected
               ? 'bg-primary-container/20 text-primary border-primary/20'
               : 'bg-surface-container-highest text-on-surface-variant border-outline-variant'
@@ -118,62 +118,62 @@ function ArchiveListCard({
         >
           {isCourse ? 'COURSE' : 'STUDENT'}
         </span>
-        <span className="font-text-xs text-text-xs text-on-surface-variant shrink-0">
+        <span className="font-text-xs text-[10px] sm:text-text-xs text-on-surface-variant shrink-0">
           ID: {shortId(record.entity_id)}
         </span>
       </div>
 
       <h4
         className={cn(
-          'font-text-xl text-text-xl mb-1 line-clamp-2',
+          'font-text-base sm:font-text-xl text-text-base sm:text-text-xl mb-1 line-clamp-2',
           selected ? 'text-primary' : 'text-on-surface'
         )}
       >
         {record.title}
       </h4>
 
-      <p className="font-text-sm text-text-sm text-on-surface-variant mb-4">
+      <p className="font-text-xs sm:font-text-sm text-text-xs sm:text-text-sm text-on-surface-variant mb-3 sm:mb-4">
         Removed on {formatDate(record.deleted_at)}
         {record.deleted_by_name ? ` by ${record.deleted_by_name}` : ''}
       </p>
 
       {isCourse && (
-        <div className="flex items-center justify-between pt-4 border-t border-outline-variant/30">
+        <div className="flex items-center justify-between pt-3 sm:pt-4 border-t border-outline-variant/30">
           <div className="flex gap-4">
             <div className="flex flex-col">
-              <span className="font-text-xs text-text-xs text-on-surface-variant uppercase">
+              <span className="font-text-xs text-[10px] sm:text-text-xs text-on-surface-variant uppercase">
                 Revenue
               </span>
-              <span className="font-text-mono text-secondary">
+              <span className="font-text-mono text-sm sm:text-base text-secondary">
                 ${Number(stats.revenue ?? 0).toFixed(2)}
               </span>
             </div>
             <div className="flex flex-col">
-              <span className="font-text-xs text-text-xs text-on-surface-variant uppercase">
+              <span className="font-text-xs text-[10px] sm:text-text-xs text-on-surface-variant uppercase">
                 Enrolled
               </span>
-              <span className="font-text-mono text-secondary">{String(stats.enrollments ?? 0)}</span>
+              <span className="font-text-mono text-sm sm:text-base text-secondary">{String(stats.enrollments ?? 0)}</span>
             </div>
           </div>
-          <div className="w-10 h-10 rounded-full border border-outline-variant flex items-center justify-center group-hover:bg-primary/20 group-hover:border-primary transition-all">
-            <MaterialIcon name="history" size={20} className="text-primary" />
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-outline-variant flex items-center justify-center group-hover:bg-primary/20 group-hover:border-primary transition-all">
+            <MaterialIcon name="history" size={18} className="text-primary sm:text-[20px]" />
           </div>
         </div>
       )}
 
       {!isCourse && (
-        <div className="flex gap-4 pt-4 border-t border-outline-variant/30">
+        <div className="flex gap-4 pt-3 sm:pt-4 border-t border-outline-variant/30">
           <div className="flex flex-col">
-            <span className="font-text-xs text-text-xs text-on-surface-variant uppercase">
+            <span className="font-text-xs text-[10px] sm:text-text-xs text-on-surface-variant uppercase">
               Courses
             </span>
-            <span className="font-text-mono text-secondary">{String(stats.enrollments ?? 0)}</span>
+            <span className="font-text-mono text-sm sm:text-base text-secondary">{String(stats.enrollments ?? 0)}</span>
           </div>
           <div className="flex flex-col">
-            <span className="font-text-xs text-text-xs text-on-surface-variant uppercase">
+            <span className="font-text-xs text-[10px] sm:text-text-xs text-on-surface-variant uppercase">
               Watched
             </span>
-            <span className="font-text-mono text-secondary">
+            <span className="font-text-mono text-sm sm:text-base text-secondary">
               {String(stats.total_minutes_watched ?? 0)}m
             </span>
           </div>
@@ -391,15 +391,11 @@ export function AdminArchivesView() {
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
           <div>
             <h2 className="font-text-hero text-text-3xl md:text-text-hero text-primary leading-none mb-2">
-              Archives <span className="font-light text-surface-variant">/</span> الأرشيف
+              Archives
             </h2>
             <p className="max-w-2xl text-on-surface-variant font-text-base text-text-base">
               Deleted courses and removed students are stored here with full snapshots for audit and
               recovery reference.
-              <span className="block text-secondary mt-2 font-medium" dir="rtl">
-                يتم تخزين الدورات التدريبية المحذوفة والطلاب الذين تمت إزالتهم هنا مع لقطات كاملة
-                للتدقيق ومرجع الاسترداد.
-              </span>
             </p>
           </div>
           <div className="flex items-center gap-3 shrink-0">
@@ -445,7 +441,7 @@ export function AdminArchivesView() {
         )}
       </section>
 
-      <div className="flex flex-wrap gap-3 mb-10">
+      <div className="flex w-full justify-between sm:justify-start gap-1.5 sm:gap-3 mb-10">
         {TABS.map((item) => {
           const active = tab === item.id;
           return (
@@ -458,7 +454,7 @@ export function AdminArchivesView() {
                 setSearch('');
               }}
               className={cn(
-                'px-6 py-2 rounded-full font-text-mono text-text-mono uppercase tracking-widest flex items-center gap-2 transition-all',
+                'flex-1 sm:flex-none justify-center px-1 sm:px-6 py-2 rounded-full font-text-mono text-[9px] sm:text-text-mono uppercase tracking-widest flex items-center gap-1 sm:gap-2 transition-all whitespace-nowrap overflow-hidden text-ellipsis',
                 active && item.id !== 'active' && 'bg-primary-container text-on-primary-container',
                 active &&
                   item.id === 'active' &&
@@ -471,8 +467,8 @@ export function AdminArchivesView() {
                   'bg-surface-container-high text-on-surface-variant hover:bg-surface-container-highest'
               )}
             >
-              <MaterialIcon name={item.icon} size={18} />
-              {item.label}
+              <MaterialIcon name={item.icon} size={14} className="sm:text-[18px] shrink-0" />
+              <span className="truncate">{item.label}</span>
             </button>
           );
         })}

@@ -13,7 +13,6 @@ import {
   getEnrolledCourse,
   getStudentEnrollments,
   getEnrollmentProgress,
-  markLessonComplete,
 } from '@/lib/data-api';
 import { subscribeToEnrollmentProgress } from '@/lib/realtime-subscriptions';
 import { useSupabaseRealtimeToken } from '@/hooks/use-supabase-realtime-token';
@@ -137,38 +136,7 @@ export function CoursePlayerPageClient() {
     setPlaybackSeconds(0);
   }, [currentLesson?.id]);
 
-  const handleLessonComplete = async () => {
-    if (!currentLesson || !enrollment) return;
-
-    setCompleteError('');
-    try {
-      await markLessonComplete(enrollment.id, currentLesson.id);
-      setProgress((prev) => {
-        const existing = prev.find((p) => p.lesson_id === currentLesson.id);
-        if (existing) {
-          return prev.map((p) =>
-            p.lesson_id === currentLesson.id ? { ...p, is_completed: true } : p
-          );
-        }
-        return [
-          ...prev,
-          {
-            lesson_id: currentLesson.id,
-            enrollment_id: enrollment.id,
-            is_completed: true,
-          } as Progress,
-        ];
-      });
-    } catch (error) {
-      const msg =
-        error instanceof Error ? error.message : 'Could not mark lesson complete';
-      setCompleteError(msg);
-      console.error('Error marking lesson complete:', error);
-    }
-  };
-
-  const handleLessonEnded = async () => {
-    await handleLessonComplete();
+  const handleLessonEnded = () => {
     if (nextLesson) {
       setCurrentLesson(nextLesson);
     }
@@ -211,11 +179,8 @@ export function CoursePlayerPageClient() {
       backHref="/dashboard"
       backLabel="Back to dashboard"
       progress={progress}
-      onMarkComplete={() => void handleLessonComplete()}
-      completeError={completeError}
+      enrollment={enrollment}
       playbackSeconds={playbackSeconds}
-      onQuizPassed={() => void handleLessonComplete()}
-      enrollmentId={enrollment?.id}
       realtimeToken={realtimeToken}
       onChapterSeek={(_lesson, startSeconds) => setSeekToSeconds(startSeconds)}
       noteCaptureTimestamp={noteCaptureTimestamp}

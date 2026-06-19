@@ -42,7 +42,6 @@ from app.services.enrollment_service import (
     get_enrollment,
     get_enrollment_progress,
     get_student_enrollments,
-    mark_lesson_complete,
 )
 from app.services.lesson_analytics_service import (
     record_watch_heartbeat,
@@ -227,23 +226,7 @@ def get_progress(
     return get_enrollment_progress(db, enrollment_id)
 
 
-@router.post("/{enrollment_id}/progress/{lesson_id}/complete", response_model=ProgressResponse)
-def complete_lesson(
-    enrollment_id: UUID,
-    lesson_id: UUID,
-    background_tasks: BackgroundTasks,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
-):
-    enrollment = get_enrollment(db, enrollment_id)
-    if not enrollment:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Enrollment not found")
-    if enrollment.student_id != current_user.id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
-    progress, cert_job_id = mark_lesson_complete(db, enrollment_id, lesson_id)
-    if cert_job_id:
-        background_tasks.add_task(issue_certificate_for_enrollment, str(cert_job_id))
-    return progress
+
 
 
 @router.post("/courses/{course_id}/lessons/{lesson_id}/watch", status_code=status.HTTP_204_NO_CONTENT)

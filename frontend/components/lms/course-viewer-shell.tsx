@@ -35,16 +35,12 @@ interface CourseViewerShellProps {
   backHref: string;
   backLabel?: string;
   progress?: Progress[];
-  onMarkComplete?: () => void;
-  markCompleteLabel?: string;
-  completeError?: string;
+  enrollment?: { id: string; progress_percentage?: number | string } | null;
   playbackSeconds?: number;
-  onQuizPassed?: () => void;
   headerActions?: ReactNode;
   footer?: ReactNode;
   onLessonContentSaved?: (lessonId: string) => void;
   onChapterSeek?: (lesson: Lesson, startSeconds: number) => void;
-  enrollmentId?: string;
   realtimeToken?: string | null;
   /** Opens Notes tab and pre-fills timestamp when set from the video player. */
   noteCaptureTimestamp?: number | null;
@@ -55,7 +51,7 @@ interface CourseViewerShellProps {
 const VIDEO_PLAYER_HEIGHT =
   'h-[320px] sm:h-[420px] md:h-[500px] lg:h-[min(58vh,580px)] xl:h-[min(62vh,640px)]';
 const SIDEBAR_HEIGHT =
-  'max-h-52 sm:max-h-none sm:min-h-[420px] md:min-h-[500px] lg:min-h-0 lg:h-[min(58vh,580px)] xl:h-[min(62vh,640px)]';
+  'sm:min-h-[420px] md:min-h-[500px] lg:min-h-0 lg:h-[min(58vh,580px)] xl:h-[min(62vh,640px)]';
 
 function formatBytes(n: number | null | undefined): string {
   if (!n) return '';
@@ -78,8 +74,7 @@ function CurriculumSidebar({
   currentLessonId,
   progress,
   mode,
-  completedCount,
-  totalLessons,
+  progressPct,
   onLessonSelect,
   onChapterSeek,
   chaptersByLessonId,
@@ -91,8 +86,7 @@ function CurriculumSidebar({
   currentLessonId: string;
   progress: Progress[];
   mode: 'student' | 'admin';
-  completedCount: number;
-  totalLessons: number;
+  progressPct?: number;
   onLessonSelect: (lesson: Lesson) => void;
   onChapterSeek?: (lesson: Lesson, startSeconds: number) => void;
   chaptersByLessonId: Record<string, LessonChapter[]>;
@@ -145,15 +139,15 @@ function CurriculumSidebar({
         <h3 className="text-base font-bold text-on-surface line-clamp-2 leading-snug">
           {courseTitle}
         </h3>
-        {mode === 'student' && totalLessons > 0 && (
+        {mode === 'student' && progressPct != null && (
           <div className="mt-3 space-y-2">
             <p className="text-xs text-on-surface-variant">
-              {completedCount} / {totalLessons} lessons completed
+              {progressPct}% Complete
             </p>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-variant">
               <div
                 className="h-full bg-primary transition-all"
-                style={{ width: `${(completedCount / totalLessons) * 100}%` }}
+                style={{ width: `${progressPct}%` }}
               />
             </div>
           </div>
@@ -338,16 +332,11 @@ export function CourseViewerShell({
   backHref,
   backLabel = 'Back',
   progress = [],
-  onMarkComplete,
-  markCompleteLabel,
-  completeError,
+  enrollment,
   playbackSeconds = 0,
-  onQuizPassed,
   headerActions,
   footer,
-  onLessonContentSaved,
   onChapterSeek,
-  enrollmentId,
   realtimeToken,
   noteCaptureTimestamp = null,
   onNoteCaptureConsumed,
@@ -366,10 +355,7 @@ export function CourseViewerShell({
     () => sections.reduce((n, s) => n + (s.lessons?.length ?? 0), 0),
     [sections]
   );
-  const completedCount = progress.filter((p) => p.is_completed).length;
-  const isCompleted = progress.some(
-    (p) => p.lesson_id === currentLesson.id && p.is_completed
-  );
+  const progressPct = enrollment?.progress_percentage != null ? Number(enrollment.progress_percentage) : undefined;
 
   const overviewText =
     currentLesson.instructor_notes?.trim() ||
@@ -585,11 +571,9 @@ export function CourseViewerShell({
           <ModuleQuiz
             courseId={courseId}
             sectionId={currentSection.id}
-            moduleTitle={currentSection.title}
-            onPassed={onQuizPassed}
             mode={mode}
             progress={progress}
-            enrollmentId={enrollmentId}
+            enrollmentId={enrollment?.id}
             realtimeToken={realtimeToken}
           />
         </div>
@@ -600,7 +584,7 @@ export function CourseViewerShell({
   return (
     <div className="min-h-screen bg-background text-on-surface flex flex-col">
       <header className="fixed top-0 w-full z-50 bg-surface/90 backdrop-blur-md border-b border-surface-variant flex items-center justify-between h-14 px-4 md:px-6">
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-2 min-w-[72px] flex-1">
           <Link
             href={backHref}
             className="p-2 rounded-full text-primary hover:bg-surface-container-high transition-colors shrink-0"
@@ -610,10 +594,12 @@ export function CourseViewerShell({
           </Link>
           <BrandLogo href={mode === 'admin' ? '/admin' : '/dashboard'} className="hidden sm:flex" />
         </div>
-        <h1 className="text-xs sm:text-sm font-bold tracking-tight text-primary truncate px-2">
-          {course.title}
-        </h1>
-        <div className="flex items-center gap-2 shrink-0 min-w-[72px] justify-end">
+        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none px-4 w-full max-w-[50%] text-center">
+          <h1 className="text-xs sm:text-sm font-bold tracking-tight text-primary truncate">
+            {course.title}
+          </h1>
+        </div>
+        <div className="flex items-center gap-2 min-w-[72px] flex-1 justify-end">
           {headerActions}
         </div>
       </header>
@@ -639,8 +625,7 @@ export function CourseViewerShell({
                 currentLessonId={currentLesson.id}
                 progress={progress}
                 mode={mode}
-                completedCount={completedCount}
-                totalLessons={totalLessons}
+                progressPct={progressPct}
                 onLessonSelect={onLessonSelect}
                 onChapterSeek={onChapterSeek}
                 chaptersByLessonId={chaptersByLessonId}
@@ -662,30 +647,6 @@ export function CourseViewerShell({
                   {currentLesson.title}
                 </h2>
               </div>
-
-              {mode === 'student' && onMarkComplete && (
-                <div className="flex flex-wrap items-center gap-4">
-                  <button
-                    type="button"
-                    onClick={onMarkComplete}
-                    data-testid="mark-complete-button"
-                    className={cn(
-                      'px-5 py-2 rounded-lg text-sm font-semibold transition-colors',
-                      isCompleted
-                        ? 'bg-primary/20 text-primary border border-primary/40'
-                        : 'bg-primary text-on-primary hover:bg-primary-fixed-dim'
-                    )}
-                  >
-                    {markCompleteLabel ?? (isCompleted ? '✓ Completed' : 'Mark complete')}
-                  </button>
-                  <span className="text-sm text-on-surface-variant">
-                    {completedCount} of {totalLessons} lessons completed
-                  </span>
-                </div>
-              )}
-              {completeError && (
-                <p className="text-sm text-destructive">{completeError}</p>
-              )}
 
               <div className="border-b border-surface-variant flex gap-8 overflow-x-auto no-scrollbar text-base font-semibold">
                 {visibleTabs.map((tab) => (

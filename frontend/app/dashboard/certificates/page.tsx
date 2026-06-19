@@ -25,7 +25,7 @@ export default function CertificatesPage() {
   if (authLoading || (loading && certs.length === 0)) {
     return (
       <StudentShell activeNav="/dashboard/certificates">
-        <PageHeader title="Library" description="Loading your certificates…" />
+        <PageHeader title="Certificates" description="Loading your certificates…" />
         <div className="space-y-4">
           <Skeleton className="h-24 w-full rounded-xl" />
           <Skeleton className="h-24 w-full rounded-xl" />
@@ -37,7 +37,7 @@ export default function CertificatesPage() {
   return (
     <StudentShell activeNav="/dashboard/certificates">
       <PageHeader
-        title="Library"
+        title="Certificates"
         description="Your earned certificates and verification links."
       />
 

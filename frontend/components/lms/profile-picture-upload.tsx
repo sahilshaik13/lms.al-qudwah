@@ -120,7 +120,7 @@ export function ProfilePictureUpload({
           </button>
         )}
         <p className="mt-1 text-xs text-on-surface-variant">
-          JPG or PNG, max 800KB — converted to SVG for fast, sharp rendering
+          JPG or PNG, max 800KB
         </p>
         {error && (
           <p className="mt-1 text-xs text-destructive" role="alert">

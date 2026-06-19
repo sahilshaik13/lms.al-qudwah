@@ -127,7 +127,7 @@ function CourseCatalogCard({
   return (
     <article className="bg-[#0F0F0F] border border-[#262626] rounded-xl overflow-hidden flex flex-col bento-hover transition-all duration-300 relative group">
       <HeroWrapper {...(heroProps as any)}>
-        <div className="relative h-48 overflow-hidden">
+        <div className="relative h-36 sm:h-48 overflow-hidden">
           {thumbnailUrl ? (
             <img
               src={imgSrc}
@@ -160,19 +160,19 @@ function CourseCatalogCard({
         </div>
       </HeroWrapper>
 
-      <div className="p-padding-card flex flex-col flex-1">
+      <div className="p-4 sm:p-padding-card flex flex-col flex-1">
         {variant === 'student' && onOpenCourse ? (
           <button type="button" onClick={openCourse} className="block w-full text-left">
-            <div className="flex justify-between items-start mb-2">
-              <h2 className="font-text-xl text-text-xl text-on-surface line-clamp-2 leading-tight">
+            <div className="flex justify-between items-start mb-1 sm:mb-2">
+              <h2 className="font-text-lg text-text-lg sm:font-text-xl sm:text-text-xl text-on-surface line-clamp-2 leading-tight">
                 {course.title}
               </h2>
             </div>
           </button>
         ) : (
           <Link href={detailHref} className="block">
-            <div className="flex justify-between items-start mb-2">
-              <h2 className="font-text-xl text-text-xl text-on-surface line-clamp-2 leading-tight">
+            <div className="flex justify-between items-start mb-1 sm:mb-2">
+              <h2 className="font-text-lg text-text-lg sm:font-text-xl sm:text-text-xl text-on-surface line-clamp-2 leading-tight">
                 {course.title}
               </h2>
             </div>
@@ -180,14 +180,14 @@ function CourseCatalogCard({
         )}
 
         {variant === 'student' ? (
-          <div className="flex items-center gap-2 mb-4">
-            <MaterialIcon name="sell" size={18} className="text-secondary" filled />
+          <div className="flex items-center gap-1.5 sm:gap-2 mb-3 sm:mb-4">
+            <MaterialIcon name="sell" size={16} className="text-secondary sm:text-[18px]" filled />
             <span className="font-text-sm text-text-sm text-secondary font-medium">{priceLabel}</span>
             <span className="font-text-sm text-text-sm text-outline-variant">catalog</span>
           </div>
         ) : (
-          <div className="flex items-center gap-2 mb-4">
-            <MaterialIcon name="video_library" size={18} className="text-secondary" />
+          <div className="flex items-center gap-1.5 sm:gap-2 mb-3 sm:mb-4">
+            <MaterialIcon name="video_library" size={16} className="text-secondary sm:text-[18px]" />
             <span className="font-text-sm text-text-sm text-secondary font-medium capitalize">
               {course.video_mode ?? 'single'}
             </span>
@@ -196,8 +196,8 @@ function CourseCatalogCard({
           </div>
         )}
 
-        <div className="flex items-center gap-3 mt-auto mb-stack-md pt-4 border-t border-surface-variant">
-          <div className="w-8 h-8 rounded-full bg-surface-variant overflow-hidden flex items-center justify-center text-on-surface-variant font-bold text-xs shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 mt-auto mb-3 sm:mb-stack-md pt-3 sm:pt-4 border-t border-surface-variant">
+          <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-full bg-surface-variant overflow-hidden flex items-center justify-center text-on-surface-variant font-bold text-[10px] sm:text-xs shrink-0">
             FH
           </div>
           <span className="font-text-sm text-text-sm text-on-surface-variant line-clamp-1">
@@ -211,36 +211,36 @@ function CourseCatalogCard({
               <button
                 type="button"
                 onClick={openCourse}
-                className="w-full py-3 rounded-lg font-text-base text-text-base border border-primary/30 bg-primary/10 text-primary font-semibold transition-all duration-200 hover:bg-primary hover:text-black hover:border-primary active:scale-[0.98]"
+                className="w-full py-2 sm:py-3 rounded-lg font-text-sm text-text-sm sm:font-text-base sm:text-text-base border border-primary/30 bg-primary/10 text-primary font-semibold transition-all duration-200 hover:bg-primary hover:text-black hover:border-primary active:scale-[0.98]"
               >
                 Already enrolled
               </button>
               <NavActionButton
                 href={`/dashboard/course/${course.id}`}
                 label="Continue Learning"
-                className="w-full py-3 rounded-lg font-text-base text-text-base"
+                className="w-full py-2 sm:py-3 rounded-lg font-text-sm text-text-sm sm:font-text-base sm:text-text-base"
               />
             </div>
           ) : (
             <ActionButton
               onClick={openCourse}
-              className="w-full py-3 rounded-lg font-text-base text-text-base text-black hover:text-black"
+              className="w-full py-2 sm:py-3 rounded-lg font-text-sm text-text-sm sm:font-text-base sm:text-text-base text-black hover:text-black"
             >
               Enroll Now
             </ActionButton>
           )
         ) : (
-          <div className="flex flex-col sm:flex-row gap-2">
+          <div className="flex flex-row gap-2">
             <NavActionButton
               href={detailHref}
               label="View"
-              className="flex-1 py-3 rounded-lg font-text-base text-text-base !text-black hover:!text-black"
+              className="flex-1 py-2 sm:py-3 rounded-lg font-text-sm text-text-sm sm:font-text-base sm:text-text-base !text-black hover:!text-black text-center"
             />
             <NavActionButton
               href={editHref}
               label="Edit"
               variant="secondary"
-              className="flex-1 py-3 rounded-lg font-text-base text-text-base"
+              className="flex-1 py-2 sm:py-3 rounded-lg font-text-sm text-text-sm sm:font-text-base sm:text-text-base text-center"
             />
           </div>
         )}
@@ -334,7 +334,7 @@ export function CourseCatalogView({
 
   return (
     <div className="max-w-7xl mx-auto w-full">
-      <div className="mb-stack-lg relative overflow-hidden rounded-xl border border-surface-variant bg-surface-container-low min-h-[220px] sm:min-h-[280px] md:min-h-[300px] flex items-center p-4 sm:p-padding-card">
+      <div className="mb-stack-lg relative overflow-hidden rounded-xl border border-surface-variant bg-surface-container-low min-h-[auto] py-4 sm:min-h-[280px] md:min-h-[300px] flex items-center px-3 sm:p-padding-card">
         <div className="absolute inset-0 z-0">
           <Image
             src={STITCH_IMAGES.catalogHero}
@@ -347,13 +347,13 @@ export function CourseCatalogView({
           <div className="absolute inset-0 bg-gradient-to-r from-background via-surface-container-low/80 to-transparent" />
         </div>
         <div className="relative z-10 max-w-2xl w-full">
-          <h1 className="font-text-3xl text-text-3xl text-primary mb-stack-sm tracking-tight sm:font-text-hero sm:text-text-hero">
+          <h1 className="font-text-xl text-text-xl sm:font-text-3xl sm:text-text-3xl text-primary mb-1 sm:mb-stack-sm tracking-tight md:font-text-hero md:text-text-hero">
             {heroTitle}
           </h1>
-          <p className="font-text-base text-text-base text-on-surface-variant mb-stack-md max-w-lg">
+          <p className="font-text-sm text-text-sm sm:font-text-base sm:text-text-base text-on-surface-variant mb-3 sm:mb-stack-md max-w-lg">
             {heroSubtitle}
           </p>
-          <div className="flex flex-col sm:flex-row gap-stack-sm w-full">
+          <div className="flex flex-col sm:flex-row gap-2 sm:gap-stack-sm w-full">
             <div className="relative flex-1">
               <MaterialIcon
                 name="search"
@@ -365,32 +365,36 @@ export function CourseCatalogView({
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Search courses... | ابحث عن دورات..."
-                className="w-full bg-surface-container border border-surface-variant rounded-lg pl-10 pr-4 py-3 font-text-base text-text-base text-on-surface placeholder:text-outline-variant focus:outline-none text-glow-focus transition-all"
+                className={cn(
+                  'w-full bg-surface-container border border-surface-variant rounded-lg pl-10 py-2 sm:py-3 font-text-sm text-text-sm sm:font-text-base sm:text-text-base text-on-surface placeholder:text-outline-variant focus:outline-none text-glow-focus transition-all',
+                  variant === 'student' ? 'pr-[5.5rem] sm:pr-[6.5rem]' : 'pr-4'
+                )}
               />
+              {variant === 'student' && (
+                <button
+                  type="button"
+                  onClick={() => setShowFilters((open) => !open)}
+                  aria-expanded={showFilters}
+                  className={cn(
+                    'absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-1 rounded-md px-2.5 py-1 sm:px-3 sm:py-1.5 font-text-xs text-text-xs sm:font-text-sm sm:text-text-sm transition-colors whitespace-nowrap',
+                    showFilters
+                      ? 'bg-primary/15 text-primary'
+                      : 'bg-surface-variant/60 text-on-surface-variant hover:bg-surface-variant hover:text-on-surface'
+                  )}
+                >
+                  <MaterialIcon name="tune" size={16} />
+                  Filters
+                </button>
+              )}
             </div>
-            {variant === 'admin' ? (
+            {variant === 'admin' && (
               <Link
                 href="/admin/create-course"
-                className="bg-primary text-black hover:bg-primary-fixed-dim hover:text-black rounded-lg px-6 py-3 font-text-base text-text-base flex items-center justify-center gap-2 transition-all duration-200 active:scale-[0.98] whitespace-nowrap font-semibold w-full sm:w-auto"
+                className="bg-primary text-black hover:bg-primary-fixed-dim hover:text-black rounded-lg px-4 py-2 sm:px-6 sm:py-3 font-text-sm text-text-sm sm:font-text-base sm:text-text-base flex items-center justify-center gap-2 transition-all duration-200 active:scale-[0.98] whitespace-nowrap font-semibold w-full sm:w-auto"
               >
                 <MaterialIcon name="add" size={20} />
                 Create Course
               </Link>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setShowFilters((open) => !open)}
-                aria-expanded={showFilters}
-                className={cn(
-                  'bg-surface-container border rounded-lg px-6 py-3 font-text-base text-text-base flex items-center justify-center gap-2 transition-colors whitespace-nowrap text-on-surface',
-                  showFilters
-                    ? 'border-primary text-primary'
-                    : 'border-surface-variant hover:border-primary-fixed-dim'
-                )}
-              >
-                <MaterialIcon name="tune" size={20} />
-                Filters
-              </button>
             )}
           </div>
           {(syncing || searching) && (
@@ -406,7 +410,7 @@ export function CourseCatalogView({
 
       {variant === 'student' && showFilters && (
         <div
-          className="mb-stack-md rounded-xl border border-surface-variant bg-surface-container p-4 grid gap-4 sm:grid-cols-3"
+          className="mb-3 sm:mb-stack-md rounded-xl border border-surface-variant bg-surface-container p-3 sm:p-4 grid gap-3 sm:gap-4 sm:grid-cols-3"
           data-testid="catalog-filters-panel"
         >
           <label className="flex flex-col gap-1.5 font-text-sm text-text-sm text-on-surface-variant">
@@ -454,14 +458,14 @@ export function CourseCatalogView({
         </div>
       )}
 
-      <div className="flex overflow-x-auto pb-4 mb-stack-md gap-3 hide-scrollbar">
+      <div className="flex overflow-x-auto pb-2 sm:pb-4 mb-3 sm:mb-stack-md gap-2 sm:gap-3 hide-scrollbar">
         {CATALOG_FILTER_CATEGORIES.map((cat) => (
           <button
             key={cat.id}
             type="button"
             onClick={() => setActiveCategory(cat.id)}
             className={cn(
-              'font-text-sm text-text-sm px-5 py-2 rounded-full whitespace-nowrap border transition-all duration-200 active:scale-[0.98]',
+              'text-xs sm:text-sm px-4 py-1.5 sm:px-5 sm:py-2 rounded-full whitespace-nowrap border transition-all duration-200 active:scale-[0.98]',
               activeCategory === cat.id
                 ? 'bg-primary text-black border-primary font-medium'
                 : 'bg-surface-container hover:bg-primary hover:text-black hover:border-primary text-on-surface border-surface-variant'
@@ -473,9 +477,9 @@ export function CourseCatalogView({
       </div>
 
       {(loading || searching) && filteredCourses.length === 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-gutter-grid">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-gutter-grid">
           {[...Array(6)].map((_, i) => (
-            <Skeleton key={i} className="h-96 rounded-xl" />
+            <Skeleton key={i} className="h-72 sm:h-96 rounded-xl" />
           ))}
         </div>
       ) : filteredCourses.length === 0 ? (
@@ -493,7 +497,7 @@ export function CourseCatalogView({
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-gutter-grid">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-gutter-grid">
           {filteredCourses.map((course, index) => (
             <CourseCatalogCard
               key={course.id}

@@ -11,7 +11,8 @@ export function isGoogleAuthConfigured(): boolean {
  */
 export async function startGoogleSignIn(redirectPath?: string | null): Promise<void> {
   const supabase = createSupabaseBrowserClient();
-  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const envUrl = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, '');
+  const origin = envUrl || (typeof window !== 'undefined' ? window.location.origin : '');
   const callback = new URL('/auth/callback', origin);
   if (redirectPath && redirectPath.startsWith('/')) {
     callback.searchParams.set('redirect', redirectPath);

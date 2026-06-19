@@ -11,8 +11,8 @@ import { LegalFooterLinks } from '@/components/lms/legal-footer-links';
 
 const STUDENT_NAV = [
   { href: '/dashboard', label: 'Dashboard' },
-  { href: '/courses', label: 'Courses' },
-  { href: '/dashboard/certificates', label: 'Library' },
+  { href: '/dashboard/courses', label: 'My Courses' },
+  { href: '/dashboard/certificates', label: 'Certificates' },
   { href: '/settings', label: 'Settings' },
 ] as const;
 
@@ -55,7 +55,7 @@ export function CatalogShell({ children, mode = 'student' }: CatalogShellProps) 
       : [
           { href: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
           { href: '/courses', label: 'Courses', icon: 'menu_book' },
-          { href: '/dashboard/certificates', label: 'Library', icon: 'local_library' },
+          { href: '/dashboard/certificates', label: 'Certificates', icon: 'local_library' },
           { href: '/settings', label: 'Settings', icon: 'settings' },
         ];
 

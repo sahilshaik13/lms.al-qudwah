@@ -16,8 +16,7 @@ export const STITCH_IMAGES = {
     'https://lh3.googleusercontent.com/aida/AP1WRLt9fY82n1yKl_7-9bkohd9nMrmg4pqyEvTeWKKMVEaomzCPd9IiqfqDLijeOBGAH8zfvQ2hM69dHWIXFm4CUQEAPGx-QrzYULFKegOX_O3dQbwO7LE-HtLzZJ3TRLe_QQTm6_oEGbc8qC-0kfMGW42baxSyLex3QR0nu_cJ5Zgk35S-FKLxLdtIxDFC_ai0TaqlVf4dj73LDF-P64kOmlmBMVmGvuS2-RvieCO9rzPda9aCsyb7pAz6CDwE',
   enrollmentHero:
     'https://lh3.googleusercontent.com/aida/AP1WRLvpPjMWfLIUWQBL8Te3QoXT0JoS-w_DCjnzkCBeXhr9VCwZyrDToLH19I87N7YZqAZP9DPRdCF0O2soUhSHD1CHZorL_GY6C5VpMJc-BstF4vqRwkq_0IJoEX1wNgHH_1iJ58sEK4zFvhKBxk4d-k8nZeZkzO29-AnhoZbAai1w-wQxEltdKiV2klKzj_mo4J4lkjb2HTDtR84iH-SVCcsIvGunwWwYngIlx9bHUU4tg3dpVuYFjG3NcqQb',
-  instructorPortrait:
-    'https://lh3.googleusercontent.com/aida/AP1WRLub_We59uisoT4pgr-LEzymQcaMi17gx68d5vRKCqS3fRjPpaAEq02VOV7ZeWrciKfFWFeN2BMYPcFhKbFQG5-NL-4Q7hK8bveYMqQDCd9hY33Eg3_MW-idkWrcdadZ66oOf2nTxsBo1U8XC751OfsiWvxcRpuANL5PKFt4wgExCOr7UmaZIxbE2zx8l0BgikFUSwiV0l5YMn-Pp6tVrWJ7JBQcJN6gmBdRkZSw0MXV4hugF6A6rX1iDok',
+  instructorPortrait: '/faris-thobe-portrait.svg',
 } as const;
 
 export const STITCH_CATEGORIES = [

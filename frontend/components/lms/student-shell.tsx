@@ -20,7 +20,7 @@ import { SHELL_HEADER_ICON_BTN } from '@/components/lms/shell-header-styles';
 const NAV_ITEMS = [
   { href: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
   { href: '/courses', label: 'Courses', icon: 'menu_book' },
-  { href: '/dashboard/certificates', label: 'Library', icon: 'local_library' },
+  { href: '/dashboard/certificates', label: 'Certificates', icon: 'local_library' },
   { href: '/settings', label: 'Settings', icon: 'settings' },
 ] as const;
 
@@ -59,7 +59,7 @@ export function StudentShell({ children, activeNav, signInReturnPath }: StudentS
   const { profilePictureSvg, profilePictureUrl } = useResolvedProfileAvatar(isGuest ? null : user);
 
   return (
-    <div className="bg-black text-on-background min-h-screen min-h-[100dvh] pb-[4.75rem] md:pb-0 flex flex-col">
+    <div className="bg-black text-on-background min-h-screen min-h-[100dvh] pb-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:pb-0 flex flex-col">
       {/* TopAppBar — stitch student_dashboard */}
       <header className="bg-surface fixed top-0 z-50 flex h-14 w-full items-center gap-3 border-b border-surface-variant px-4 sm:h-16 md:px-margin-page">
         <div className="min-w-0 flex-1">

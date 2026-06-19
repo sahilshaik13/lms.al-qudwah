@@ -100,37 +100,38 @@ export default function AdminDashboardPage() {
           />
         </div>
 
-        <div className="order-1 lg:order-2 bg-surface-container border border-surface-variant rounded-xl p-padding-card flex flex-col">
-          <h3 className="font-text-xl text-text-xl font-semibold text-on-surface mb-6">Quick Actions</h3>
-          <div className="flex flex-col gap-3">
+        <div className="order-1 lg:order-2 bg-surface-container border border-surface-variant rounded-xl p-3 flex flex-col">
+          <h3 className="font-text-base text-text-base font-semibold text-on-surface mb-2">Quick Actions</h3>
+          <div className="flex flex-col gap-1">
             <Link
               href="/admin/create-course"
-              className="flex items-center gap-3 p-3 rounded-lg border border-surface-variant hover:border-primary hover:bg-surface-container transition-colors"
+              className="flex items-center gap-2 px-2 py-1.5 rounded-lg border border-surface-variant hover:border-primary hover:bg-surface-container transition-colors"
             >
-              <MaterialIcon name="add_circle" className="text-primary" size={22} />
-              <span className="font-text-base text-on-surface">Create New Course</span>
+              <MaterialIcon name="add_circle" className="text-primary" size={18} />
+              <span className="font-text-sm text-on-surface">Create New Course</span>
             </Link>
             <Link
               href="/admin/courses"
-              className="flex items-center gap-3 p-3 rounded-lg border border-surface-variant hover:border-primary hover:bg-surface-container transition-colors"
+              className="flex items-center gap-2 px-2 py-1.5 rounded-lg border border-surface-variant hover:border-primary hover:bg-surface-container transition-colors"
             >
-              <MaterialIcon name="edit_note" className="text-secondary" size={22} />
-              <span className="font-text-base text-on-surface">Manage Courses</span>
+              <MaterialIcon name="edit_note" className="text-secondary" size={18} />
+              <span className="font-text-sm text-on-surface">Manage Courses</span>
             </Link>
             <Link
               href="/courses?preview=1"
-              className="flex items-center gap-3 p-3 rounded-lg border border-surface-variant hover:border-primary hover:bg-surface-container transition-colors"
+              className="flex items-center gap-2 px-2 py-1.5 rounded-lg border border-surface-variant hover:border-primary hover:bg-surface-container transition-colors"
             >
-              <MaterialIcon name="visibility" className="text-tertiary" size={22} />
-              <span className="font-text-base text-on-surface">Preview Student Catalog</span>
+              <MaterialIcon name="visibility" className="text-tertiary" size={18} />
+              <span className="font-text-sm text-on-surface">Preview Student Catalog</span>
             </Link>
           </div>
         </div>
+
       </div>
 
-      <div className="bg-surface-container border border-surface-variant rounded-xl p-padding-card">
-        <h3 className="font-text-xl text-text-xl font-semibold text-on-surface mb-4">Getting Started</h3>
-        <ol className="space-y-2 font-text-sm text-text-sm text-on-surface-variant list-decimal list-inside">
+      <div className="bg-surface-container border border-surface-variant rounded-xl p-3 md:p-padding-card">
+        <h3 className="font-text-base md:font-text-xl text-text-base md:text-text-xl font-semibold text-on-surface mb-2 md:mb-4">Getting Started</h3>
+        <ol className="space-y-1 md:space-y-2 font-text-xs md:font-text-sm text-text-xs md:text-text-sm text-on-surface-variant list-decimal list-inside">
           <li>Create courses in Create Course</li>
           <li>Add sections and upload lesson videos</li>
           <li>Publish courses to make them visible to students</li>

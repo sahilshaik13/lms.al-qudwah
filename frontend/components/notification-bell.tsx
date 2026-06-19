@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { Bell } from 'lucide-react';
 import { MaterialIcon } from '@/components/lms/material-icon';
 import { Button } from '@/components/ui/button';
@@ -14,9 +15,17 @@ import { useNotifications } from '@/hooks/use-notifications';
 
 export function NotificationBell({ stitchStyle = false }: { stitchStyle?: boolean }) {
   const { items, unreadCount, loading, markRead, markAllRead } = useNotifications();
+  const [open, setOpen] = useState(false);
+
+  const handleOpenChange = (newOpen: boolean) => {
+    setOpen(newOpen);
+    if (!newOpen && unreadCount > 0) {
+      void markAllRead();
+    }
+  };
 
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
         <Button
           variant="ghost"

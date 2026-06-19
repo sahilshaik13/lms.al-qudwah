@@ -103,12 +103,13 @@ def get_lock_status(db: Session, user_id: UUID, session_id: UUID) -> dict:
     now = _now()
     lock = db.query(VideoPlaybackLock).filter(VideoPlaybackLock.user_id == user_id).first()
     if not lock or _lock_expired(lock, now):
-        return {"blocked": False, "is_holder": False}
+        return {"allowed": True, "blocked": False, "is_holder": False}
 
     if lock.holder_session_id == session_id:
-        return {"blocked": False, "is_holder": True, "holder_device_label": lock.device_label}
+        return {"allowed": True, "blocked": False, "is_holder": True, "holder_device_label": lock.device_label}
 
     return {
+        "allowed": False,
         "blocked": True,
         "is_holder": False,
         "holder_device_label": lock.device_label,

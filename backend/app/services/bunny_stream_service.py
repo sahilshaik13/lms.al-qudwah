@@ -13,9 +13,55 @@ from urllib.request import Request, urlopen
 from fastapi import HTTPException, status
 
 from app.core.config import settings
+from app.core.redis_client import get_redis
 
 logger = logging.getLogger(__name__)
 _unsigned_playback_warned = False
+
+# Redis cache key prefix for Bunny assets
+_BUNNY_CACHE_PREFIX = "lms:bunny"
+
+
+def _cache_get(key: str) -> dict | None:
+    """Return a cached dict from Redis, or None on miss/error."""
+    client = get_redis()
+    if not client:
+        return None
+    try:
+        import json
+        raw = client.get(key)
+        if raw:
+            return json.loads(raw)
+    except Exception as exc:
+        logger.debug("Bunny cache GET %s failed: %s", key, exc)
+    return None
+
+
+def _cache_set(key: str, payload: dict, ttl: int) -> None:
+    """Store a dict in Redis with a TTL. Fails silently."""
+    client = get_redis()
+    if not client:
+        return
+    try:
+        import json
+        client.setex(key, ttl, json.dumps(payload, default=str))
+    except Exception as exc:
+        logger.debug("Bunny cache SET %s failed: %s", key, exc)
+
+
+def _cache_del(video_id: str) -> None:
+    """Delete all cache keys for a video_id. Fails silently."""
+    client = get_redis()
+    if not client:
+        return
+    try:
+        client.delete(
+            f"{_BUNNY_CACHE_PREFIX}:video:{video_id}",
+            f"{_BUNNY_CACHE_PREFIX}:stats:{video_id}",
+        )
+    except Exception as exc:
+        logger.debug("Bunny cache DEL %s failed: %s", video_id, exc)
+
 
 API_BASE = "https://video.bunnycdn.com"
 TUS_UPLOAD_URL = "https://video.bunnycdn.com/tusupload"
@@ -231,9 +277,17 @@ def build_thumbnail_url(video_id: str, thumbnail_file_name: Optional[str] = None
     return f"https://{host}/{video_id}/{file_name}"
 
 
-def get_video(video_id: str) -> dict[str, Any]:
+def get_video(video_id: str, *, bypass_cache: bool = False) -> dict[str, Any]:
+    """Fetch Bunny video metadata, cached in Redis for REDIS_CACHE_TTL_LESSON_SECONDS."""
+    cache_key = f"{_BUNNY_CACHE_PREFIX}:video:{video_id}"
+    if not bypass_cache:
+        cached = _cache_get(cache_key)
+        if cached is not None:
+            return cached
     library_id = settings.BUNNY_STREAM_LIBRARY_ID or ""
-    return _bunny_request(f"/library/{library_id}/videos/{video_id}")
+    data = _bunny_request(f"/library/{library_id}/videos/{video_id}")
+    _cache_set(cache_key, data, settings.REDIS_CACHE_TTL_LESSON_SECONDS)
+    return data
 
 
 def update_video(
@@ -256,11 +310,15 @@ def update_video(
     if not payload:
         return get_video(video_id)
     library_id = settings.BUNNY_STREAM_LIBRARY_ID or ""
-    return _bunny_request(
+    result = _bunny_request(
         f"/library/{library_id}/videos/{video_id}",
         method="POST",
         payload=payload,
     )
+    # Bust cached metadata so next read reflects the update
+    _cache_del(video_id)
+    return result
+
 
 
 def sync_video_title(video_id: str, title: str) -> None:
@@ -368,6 +426,16 @@ def set_video_thumbnail(video_id: str, file_bytes: bytes) -> str:
 
 
 def get_video_statistics(video_id: str) -> BunnyVideoStatistics:
+    """Fetch Bunny video statistics, cached in Redis for REDIS_CACHE_TTL_SECONDS."""
+    cache_key = f"{_BUNNY_CACHE_PREFIX}:stats:{video_id}"
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        return BunnyVideoStatistics(
+            views=cached.get("views", 0),
+            total_watch_time=cached.get("total_watch_time", 0),
+            average_watch_time=cached.get("average_watch_time", 0),
+        )
+
     library_id = settings.BUNNY_STREAM_LIBRARY_ID or ""
     result = _bunny_request(f"/library/{library_id}/statistics?videoGuid={video_id}")
     if isinstance(result, list) and result:
@@ -379,11 +447,15 @@ def get_video_statistics(video_id: str) -> BunnyVideoStatistics:
     views = int(row.get("views") or row.get("Views") or 0)
     total_watch = int(row.get("totalWatchTime") or row.get("TotalWatchTime") or 0)
     average_watch = int(row.get("averageWatchTime") or row.get("AverageWatchTime") or 0)
+    # Fallback: get_video is already cached so this is free on second call
     if not views and not total_watch:
         video = get_video(video_id)
         views = int(video.get("views") or 0)
         total_watch = int(video.get("totalWatchTime") or 0)
         average_watch = int(video.get("averageWatchTime") or 0)
+
+    stats_dict = {"views": views, "total_watch_time": total_watch, "average_watch_time": average_watch}
+    _cache_set(cache_key, stats_dict, settings.REDIS_CACHE_TTL_SECONDS)
     return BunnyVideoStatistics(
         views=views,
         total_watch_time=total_watch,
@@ -417,8 +489,9 @@ def create_direct_upload(title: str, max_duration_seconds: int = 21600) -> Bunny
     )
 
 
-def get_asset_details(video_id: str) -> BunnyAssetDetails:
-    result = get_video(video_id)
+def get_asset_details(video_id: str, *, bypass_cache: bool = False) -> BunnyAssetDetails:
+    """Build full asset details from cached get_video() — no extra API call."""
+    result = get_video(video_id, bypass_cache=bypass_cache)
     status_value = map_bunny_video_status(result.get("status"))
     duration = result.get("length")
     height = result.get("height")
@@ -437,6 +510,21 @@ def get_asset_details(video_id: str) -> BunnyAssetDetails:
         total_watch_time=int(result.get("totalWatchTime") or 0),
         average_watch_time=int(result.get("averageWatchTime") or 0),
     )
+
+
+def invalidate_video_cache(video_id: str) -> None:
+    """Bust both cache entries for a video (call after upload/update)."""
+    client = get_redis()
+    if not client:
+        return
+    try:
+        client.delete(
+            f"{_BUNNY_CACHE_PREFIX}:video:{video_id}",
+            f"{_BUNNY_CACHE_PREFIX}:stats:{video_id}",
+        )
+        logger.debug("Bunny cache invalidated for video %s", video_id)
+    except Exception as exc:
+        logger.debug("Bunny cache invalidation failed for %s: %s", video_id, exc)
 
 
 def sync_lesson_chapters(video_id: str, chapters: list[dict]) -> None:

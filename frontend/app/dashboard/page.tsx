@@ -155,7 +155,7 @@ export default function DashboardPage() {
         </div>
 
         {/* Stats Sidebar */}
-        <div className="lg:col-span-4 flex flex-col gap-gutter-grid">
+        <div className="lg:col-span-4 grid grid-cols-3 lg:flex lg:flex-col gap-2 sm:gap-gutter-grid">
           <StatCard icon="task_alt" label="Courses Completed" value={String(stats.completed)} tone="primary" />
           <StatCard icon="workspace_premium" label="Certificates" value={String(stats.certificates)} tone="secondary" />
           <StatCard icon="schedule" label="Enrollments" value={String(enrollments.length)} tone="tertiary" />
@@ -232,13 +232,13 @@ function StatCard({
   }[tone];
 
   return (
-    <div className="bg-surface-container rounded-xl border border-surface-variant p-padding-card flex items-center gap-4 hover:border-outline-variant transition-colors">
-      <div className={`w-12 h-12 rounded-full flex items-center justify-center ${iconWrap}`}>
-        <MaterialIcon name={icon} filled size={24} />
+    <div className="bg-surface-container rounded-xl border border-surface-variant p-2 sm:p-padding-card flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-1 sm:gap-4 hover:border-outline-variant transition-colors text-center sm:text-left h-full">
+      <div className={`w-8 h-8 sm:w-12 sm:h-12 rounded-full flex items-center justify-center shrink-0 ${iconWrap}`}>
+        <MaterialIcon name={icon} filled size={16} className="sm:text-[24px]" />
       </div>
-      <div>
-        <p className="font-text-xs text-text-xs text-on-surface-variant uppercase tracking-wider">{label}</p>
-        <p className="font-text-2xl text-text-2xl text-on-surface">{value}</p>
+      <div className="min-w-0">
+        <p className="font-text-[9px] sm:font-text-xs text-[9px] sm:text-xs text-on-surface-variant uppercase tracking-wider leading-tight">{label}</p>
+        <p className="font-text-lg sm:font-text-2xl text-lg sm:text-2xl text-on-surface leading-none mt-0.5 sm:mt-1">{value}</p>
       </div>
     </div>
   );

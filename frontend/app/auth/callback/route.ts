@@ -37,7 +37,8 @@ async function appendSupabaseCookies(target: NextResponse): Promise<void> {
 }
 
 export async function GET(request: NextRequest) {
-  const { searchParams, origin } = request.nextUrl;
+  const { searchParams, origin: requestOrigin } = request.nextUrl;
+  const origin = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, '') || requestOrigin;
   const code = searchParams.get('code');
   const oauthError =
     searchParams.get('error_description') || searchParams.get('error');

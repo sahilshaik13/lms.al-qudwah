@@ -14,35 +14,83 @@ from fastapi import HTTPException, status
 
 def _recompute_progress(db: Session, enrollment: Enrollment) -> None:
     """Recalculate enrollment.progress_percentage and completion status."""
-    total_lessons = (
-        db.query(func.count(Lesson.id))
+    from app.models.quiz import Quiz, QuizAttempt
+
+    lessons = (
+        db.query(Lesson)
         .join(Section, Lesson.section_id == Section.id)
         .filter(Section.course_id == enrollment.course_id)
-        .scalar()
-        or 0
+        .all()
     )
-    completed = (
-        db.query(func.count(Progress.id))
-        .filter(
-            Progress.enrollment_id == enrollment.id,
-            Progress.is_completed.is_(True),
+    progresses = (
+        db.query(Progress)
+        .filter(Progress.enrollment_id == enrollment.id)
+        .all()
+    )
+    progress_map = {p.lesson_id: p for p in progresses}
+
+    total_watched = 0
+    total_video_duration = 0
+
+    for lesson in lessons:
+        dur = lesson.video_duration_seconds or 0
+        total_video_duration += dur
+        p = progress_map.get(lesson.id)
+        if p:
+            watch_dur = p.watch_duration_seconds or 0
+            if dur > 0:
+                total_watched += min(watch_dur, dur)
+                # Auto-complete lesson if watch_duration >= 95% of video_duration
+                if watch_dur >= dur * 0.95 and not p.is_completed:
+                    p.is_completed = True
+                    p.completed_at = datetime.now(timezone.utc)
+            else:
+                # If lesson has no video duration, mark it complete if they interacted with it
+                if not p.is_completed:
+                    p.is_completed = True
+                    p.completed_at = datetime.now(timezone.utc)
+
+    video_fraction = (total_watched / total_video_duration) if total_video_duration > 0 else 1.0
+
+    has_quizzes = (
+        db.query(Quiz)
+        .join(Section, Quiz.section_id == Section.id)
+        .filter(Section.course_id == enrollment.course_id)
+        .first() is not None
+    )
+
+    if has_quizzes:
+        total_quizzes = (
+            db.query(func.count(Quiz.id))
+            .join(Section, Quiz.section_id == Section.id)
+            .filter(Section.course_id == enrollment.course_id)
+            .scalar() or 1
         )
-        .scalar()
-        or 0
-    )
-    pct = round((completed / total_lessons) * 100, 2) if total_lessons else 0
+        passed_quizzes = (
+            db.query(func.count(func.distinct(QuizAttempt.quiz_id)))
+            .join(Quiz, QuizAttempt.quiz_id == Quiz.id)
+            .join(Section, Quiz.section_id == Section.id)
+            .filter(
+                Section.course_id == enrollment.course_id,
+                QuizAttempt.student_id == enrollment.student_id,
+                QuizAttempt.passed.is_(True)
+            )
+            .scalar() or 0
+        )
+        quiz_fraction = passed_quizzes / total_quizzes
+        pct = (video_fraction * 90) + (quiz_fraction * 10)
+    else:
+        pct = video_fraction * 100
+
+    pct = round(pct, 2)
     enrollment.progress_percentage = Decimal(str(pct))
-    if (
-        total_lessons
-        and completed >= total_lessons
-        and all_course_quizzes_passed(db, enrollment.student_id, enrollment.course_id)
-    ):
+
+    if pct >= 99.5 and all_course_quizzes_passed(db, enrollment.student_id, enrollment.course_id):
         enrollment.status = EnrollmentStatus.COMPLETED.value
         if not enrollment.completed_at:
             enrollment.completed_at = datetime.now(timezone.utc)
     elif enrollment.status == EnrollmentStatus.COMPLETED.value and (
-        completed < total_lessons
-        or not all_course_quizzes_passed(db, enrollment.student_id, enrollment.course_id)
+        pct < 99.5 or not all_course_quizzes_passed(db, enrollment.student_id, enrollment.course_id)
     ):
         enrollment.status = EnrollmentStatus.ACTIVE.value
         enrollment.completed_at = None

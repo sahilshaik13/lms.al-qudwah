@@ -115,8 +115,13 @@ def record_watch_heartbeat(
             )
         )
 
-    db.commit()
+    from app.services.enrollment_service import _recompute_progress, _after_enrollment_progress
 
+    db.flush()
+    _recompute_progress(db, enrollment)
+    _after_enrollment_progress(db, enrollment)
+
+    db.commit()
 
 def get_lesson_analytics(
     db: Session, instructor_id: UUID, course_id: UUID, lesson_id: UUID

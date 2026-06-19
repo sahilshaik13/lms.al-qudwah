@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils';
 const MOBILE_NAV = [
   { href: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
   { href: '/courses', label: 'Courses', icon: 'menu_book' },
-  { href: '/dashboard/certificates', label: 'Library', icon: 'local_library' },
+  { href: '/dashboard/certificates', label: 'Certificates', icon: 'local_library' },
   { href: '/settings', label: 'Settings', icon: 'settings' },
 ] as const;
 

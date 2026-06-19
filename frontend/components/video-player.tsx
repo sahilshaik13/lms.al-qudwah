@@ -945,12 +945,17 @@ export function VideoPlayer({
               />
             </div>
 
-            <div className="flex justify-between items-center w-full font-text-mono text-sm font-semibold text-white drop-shadow-[0_1px_4px_rgba(0,0,0,1)]">
-              <span className="tabular-nums tracking-wide">
-                {formatClock(Math.floor(displayTime))}
-                {duration > 0 ? ` / ${formatClock(Math.floor(duration))}` : ''}
-              </span>
-              <div className="flex items-center gap-3">
+            <div className="flex justify-between items-center w-full font-text-mono text-xs font-bold text-white drop-shadow-[0_1px_4px_rgba(0,0,0,1)]">
+              <div className="flex items-center gap-1 sm:gap-1.5 leading-tight text-[10px] sm:text-xs">
+                <span className="tabular-nums tracking-wide">
+                  {formatClock(Math.floor(displayTime))}
+                </span>
+                <span className="text-white/60">/</span>
+                <span className="tabular-nums tracking-wide text-white/80">
+                  {duration > 0 ? formatClock(Math.floor(duration)) : '0:00'}
+                </span>
+              </div>
+              <div className="flex items-center gap-1 sm:gap-3">
                 <div className="group/vol flex items-center gap-1.5">
                   <button
                     type="button"
@@ -968,27 +973,27 @@ export function VideoPlayer({
                     value={muted ? 0 : volume}
                     onChange={(e) => handleVolumeChange(parseFloat(e.target.value))}
                     aria-label="Volume"
-                    className="h-1.5 w-14 cursor-pointer accent-primary sm:w-20"
+                    className="hidden sm:block h-1.5 w-14 cursor-pointer accent-primary sm:w-20"
                   />
                 </div>
                 <button
                   type="button"
                   onClick={cycleSpeed}
-                  className="flex items-center gap-1.5 hover:text-primary px-2 py-1.5 rounded bg-transparent text-sm font-semibold"
+                  className="flex items-center gap-1 hover:text-primary px-1.5 py-1.5 rounded bg-transparent font-black"
                 >
                   <MaterialIcon name="speed" size={18} />
-                  {speed}x
+                  <span className="hidden sm:inline">{speed}X</span>
                 </button>
                 {onAddNote && (
                   <button
                     type="button"
                     onClick={() => onAddNote(Math.floor(displayTime))}
                     aria-label="Add note at current time"
-                    className="flex items-center gap-1.5 hover:text-primary px-2 py-1.5 rounded bg-transparent text-sm font-semibold"
+                    className="flex items-center gap-1 hover:text-primary px-1.5 py-1.5 rounded bg-transparent font-black uppercase"
                     data-testid="add-note-at-time"
                   >
                     <MaterialIcon name="edit_note" size={18} />
-                    Note
+                    <span className="hidden sm:inline">NOTE</span>
                   </button>
                 )}
                 {captionTracks.length > 0 && (
@@ -998,23 +1003,23 @@ export function VideoPlayer({
                     aria-label={activeCaption !== null ? 'Hide captions' : 'Show captions'}
                     aria-pressed={activeCaption !== null}
                     className={cn(
-                      'flex items-center gap-1.5 px-2 py-1.5 rounded bg-transparent text-sm font-semibold',
+                      'flex items-center gap-1 px-1.5 py-1.5 rounded bg-transparent font-black uppercase',
                       activeCaption !== null ? 'text-primary' : 'hover:text-primary'
                     )}
                     data-testid="caption-toggle"
                   >
                     <MaterialIcon name="closed_caption" size={18} />
-                    CC
+                    <span className="hidden sm:inline">CC</span>
                   </button>
                 )}
                 <div className="relative">
                   <button
                     type="button"
                     onClick={() => setShowQualityMenu((v) => !v)}
-                    className="flex items-center gap-1.5 hover:text-primary px-2 py-1.5 rounded bg-transparent text-sm font-semibold"
+                    className="flex items-center gap-1 hover:text-primary px-1.5 py-1.5 rounded bg-transparent font-black uppercase"
                   >
                     <MaterialIcon name="high_quality" size={18} />
-                    {selectedQualityLabel}
+                    <span className="hidden sm:inline">{selectedQualityLabel.toUpperCase()}</span>
                   </button>
                   {showQualityMenu && (
                     <div className="absolute bottom-full right-0 mb-1 min-w-[88px] rounded-lg border border-surface-variant bg-surface-container-high py-1 shadow-lg">
@@ -1038,7 +1043,7 @@ export function VideoPlayer({
                   type="button"
                   aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
                   onClick={() => void toggleFullscreen()}
-                  className="hover:text-primary p-1.5"
+                  className="hover:text-primary p-1.5 ml-1"
                 >
                   <MaterialIcon
                     name={isFullscreen ? 'fullscreen_exit' : 'fullscreen'}

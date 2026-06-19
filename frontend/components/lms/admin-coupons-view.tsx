@@ -136,7 +136,7 @@ function CouponCard({
   return (
     <article
       className={cn(
-        'bg-[#0F0F0F] border border-[#262626] rounded-xl p-padding-card flex flex-col relative overflow-hidden group hover:border-outline transition-colors',
+        'bg-[#0F0F0F] border border-[#262626] rounded-xl p-4 sm:p-padding-card flex flex-col relative overflow-hidden group hover:border-outline transition-colors',
         isExpired && 'opacity-75'
       )}
     >
@@ -144,29 +144,29 @@ function CouponCard({
         <div className="absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-full blur-3xl -mr-10 -mt-10 pointer-events-none" />
       )}
 
-      <div className="flex justify-between items-start mb-6 relative z-10">
+      <div className="flex justify-between items-start mb-4 sm:mb-6 relative z-10 gap-2">
         <div className="flex flex-col gap-1 min-w-0">
           <StatusBadge status={status} />
           <h3
             className={cn(
-              'font-text-2xl text-text-2xl text-on-surface tracking-tight mt-2 truncate',
+              'font-text-xl sm:font-text-2xl text-text-xl sm:text-text-2xl text-on-surface tracking-tight mt-1 sm:mt-2 truncate',
               isExpired && 'text-on-surface-variant line-through decoration-outline'
             )}
           >
             {coupon.code}
           </h3>
-          <span className="font-text-xs text-text-xs text-on-surface-variant">
+          <span className="font-text-xs text-[10px] sm:text-text-xs text-on-surface-variant mt-1">
             Created: {formatCreated(coupon.created_at)}
           </span>
           {coupon.course_title ? (
-            <span className="font-text-xs text-text-xs text-primary truncate">
+            <span className="font-text-xs text-[10px] sm:text-text-xs text-primary truncate">
               {coupon.course_title}
             </span>
           ) : (
-            <span className="font-text-xs text-text-xs text-on-surface-variant">All published courses</span>
+            <span className="font-text-xs text-[10px] sm:text-text-xs text-on-surface-variant">All published courses</span>
           )}
           {coupon.first_enrollment_only && (
-            <span className="font-text-xs text-text-xs text-secondary mt-1 inline-flex items-center gap-1">
+            <span className="font-text-xs text-[10px] sm:text-text-xs text-secondary mt-1 inline-flex items-center gap-1">
               <MaterialIcon name="person_add" size={14} />
               First enrollment only
             </span>
@@ -176,21 +176,21 @@ function CouponCard({
           type="button"
           disabled={busy || coupon.used_count > 0}
           onClick={onDelete}
-          className="text-on-surface-variant hover:text-destructive transition-colors p-1 disabled:opacity-40"
+          className="text-on-surface-variant hover:text-destructive transition-colors p-1 disabled:opacity-40 shrink-0"
           aria-label="Delete coupon"
         >
-          <MaterialIcon name="delete" size={20} />
+          <MaterialIcon name="delete" size={18} className="sm:text-[20px]" />
         </button>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 mb-6 relative z-10 flex-grow">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 mb-4 sm:mb-6 relative z-10 flex-grow">
         <div>
-          <span className="block font-text-xs text-text-xs text-on-surface-variant mb-1">
+          <span className="block font-text-xs text-[10px] sm:text-text-xs text-on-surface-variant mb-1">
             Discount
           </span>
           <span
             className={cn(
-              'font-text-xl text-text-xl font-bold',
+              'font-text-lg sm:font-text-xl text-text-lg sm:text-text-xl font-bold',
               isExpired ? 'text-on-surface-variant' : 'text-secondary'
             )}
           >
@@ -198,34 +198,34 @@ function CouponCard({
           </span>
         </div>
         <div>
-          <span className="block font-text-xs text-text-xs text-on-surface-variant mb-1">
+          <span className="block font-text-xs text-[10px] sm:text-text-xs text-on-surface-variant mb-1">
             Usage
           </span>
           <span
             className={cn(
-              'font-text-base text-text-base',
+              'font-text-sm sm:font-text-base text-text-sm sm:text-text-base',
               isExpired ? 'text-on-surface-variant' : 'text-on-surface'
             )}
           >
             {coupon.used_count}
-            <span className="text-on-surface-variant text-sm">
+            <span className="text-on-surface-variant text-xs sm:text-sm">
               {coupon.max_uses != null ? ` / ${coupon.max_uses}` : ' / ∞'}
             </span>
           </span>
         </div>
       </div>
 
-      <div className="w-full bg-surface rounded-full h-1.5 mb-6 relative z-10">
+      <div className="w-full bg-surface rounded-full h-1 sm:h-1.5 mb-4 sm:mb-6 relative z-10">
         <div
           className={cn(
-            'h-1.5 rounded-full transition-all',
+            'h-1 sm:h-1.5 rounded-full transition-all',
             isExpired ? 'bg-outline' : percent >= 100 ? 'bg-outline' : 'bg-primary'
           )}
           style={{ width: `${percent}%` }}
         />
       </div>
 
-      <div className="flex gap-2 relative z-10 mt-auto border-t border-outline-variant pt-4">
+      <div className="flex gap-2 relative z-10 mt-auto border-t border-outline-variant pt-3 sm:pt-4">
         <button
           type="button"
           disabled={busy}
@@ -546,29 +546,29 @@ export function AdminCouponsView() {
         </ActionButton>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-grid">
-        <div className="bg-[#0F0F0F] border border-[#262626] rounded-xl p-padding-card flex flex-col justify-center">
-          <span className="font-text-xs text-text-xs text-on-surface-variant uppercase tracking-wider mb-1">
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-gutter-grid">
+        <div className="bg-[#0F0F0F] border border-[#262626] rounded-xl p-3 sm:p-padding-card flex flex-col justify-center">
+          <span className="font-text-xs text-[10px] sm:text-text-xs text-on-surface-variant uppercase tracking-wider mb-0.5 sm:mb-1">
             Active Coupons
           </span>
-          <span className="font-text-3xl text-text-3xl text-primary">{activeCount}</span>
+          <span className="font-text-2xl text-2xl sm:font-text-3xl sm:text-text-3xl text-primary">{activeCount}</span>
         </div>
-        <div className="bg-[#0F0F0F] border border-[#262626] rounded-xl p-padding-card flex flex-col justify-center relative overflow-hidden group">
+        <div className="bg-[#0F0F0F] border border-[#262626] rounded-xl p-3 sm:p-padding-card flex flex-col justify-center relative overflow-hidden group">
           <div className="absolute inset-0 bg-gradient-to-br from-secondary/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-          <span className="font-text-xs text-text-xs text-on-surface-variant uppercase tracking-wider mb-1 relative z-10">
+          <span className="font-text-xs text-[10px] sm:text-text-xs text-on-surface-variant uppercase tracking-wider mb-0.5 sm:mb-1 relative z-10">
             Total Redemptions
           </span>
-          <span className="font-text-3xl text-text-3xl text-secondary relative z-10">{totalUses}</span>
+          <span className="font-text-2xl text-2xl sm:font-text-3xl sm:text-text-3xl text-secondary relative z-10">{totalUses}</span>
         </div>
-        <div className="bg-[#0F0F0F] border border-[#262626] rounded-xl p-4 flex items-center">
+        <div className="col-span-2 md:col-span-1 bg-[#0F0F0F] border border-[#262626] rounded-xl p-3 sm:p-4 flex items-center">
           <div className="relative w-full">
             <MaterialIcon
               name="search"
-              size={20}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant pointer-events-none"
+              size={18}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant pointer-events-none sm:text-[20px]"
             />
             <input
-              className="w-full bg-surface border border-outline-variant rounded-lg py-2 pl-10 pr-4 text-on-surface placeholder-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all font-text-sm text-text-sm"
+              className="w-full bg-surface border border-outline-variant rounded-lg py-2 pl-9 pr-3 sm:pl-10 sm:pr-4 text-on-surface placeholder-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all font-text-sm text-text-sm"
               placeholder="Search codes..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}

@@ -16,6 +16,7 @@ if settings.SENTRY_DSN:
 from app.core.redis_client import close_redis, get_redis
 from app.middleware.rate_limit import RateLimitMiddleware
 from app.middleware.request_logging import RequestLoggingMiddleware
+from app.middleware.security_headers import SecurityHeadersMiddleware
 from app.api.exception_handlers import register_exception_handlers
 from app.api.v1 import api_router
 from sqlalchemy import text
@@ -55,6 +56,7 @@ if settings.REQUEST_LOG_ENABLED:
     app.add_middleware(RequestLoggingMiddleware)
 
 app.add_middleware(RateLimitMiddleware)
+app.add_middleware(SecurityHeadersMiddleware)
 
 app.add_middleware(
     CORSMiddleware,

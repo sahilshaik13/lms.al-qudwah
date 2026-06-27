@@ -29,7 +29,6 @@ import {
   writeCachedUser,
 } from './auth-session';
 import { clearMemoryCache } from './local-cache';
-import { syncCookieConsentWithServer } from './cookie-consent';
 
 interface AuthContextType {
   user: User | null;
@@ -86,7 +85,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       writeCachedUser(nextUser);
       setStoredToken(COOKIE_SESSION_SENTINEL);
       setSessionValidated(true);
-      void syncCookieConsentWithServer();
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         clearStoredSession();
@@ -118,7 +116,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           writeCachedUser(nextUser);
           setStoredToken(COOKIE_SESSION_SENTINEL);
           setSessionValidated(true);
-          void syncCookieConsentWithServer();
           break;
         } catch (error) {
           if (error instanceof ApiError && error.status === 401) {

@@ -1,11 +1,11 @@
-export interface LegalSection {
+﻿export interface LegalSection {
   id: string;
   title: string;
   paragraphs: string[];
   bullets?: string[];
 }
 
-export const LEGAL_LAST_UPDATED = '10 June 2026';
+export const LEGAL_LAST_UPDATED = '27 June 2026';
 export const LEGAL_CONTACT_EMAIL = 'privacy@al-qudwah.com';
 
 export const privacySections: LegalSection[] = [
@@ -13,7 +13,7 @@ export const privacySections: LegalSection[] = [
     id: 'introduction',
     title: '1. Introduction',
     paragraphs: [
-      'Al-Qudwah (“we”, “us”, “our”) operates the lms.al-qudwah learning platform at lms.al-qudwah.vercel.app and related services (the “Platform”). This Privacy Policy explains how we collect, use, store, and share personal information when you create an account, enroll in courses, watch lessons, make purchases, or otherwise use the Platform.',
+      'Al-Qudwah (\u201cwe\u201d, \u201cus\u201d, \u201cour\u201d) operates the lms.al-qudwah learning platform at lms.al-qudwah.vercel.app and related services (the \u201cPlatform\u201d). This Privacy Policy explains how we collect, use, store, and share personal information when you create an account, enroll in courses, watch lessons, make purchases, or otherwise use the Platform.',
       'By using the Platform, you acknowledge this Policy. If you do not agree, please do not use the Platform.',
     ],
   },
@@ -65,28 +65,28 @@ export const privacySections: LegalSection[] = [
     title: '6. Sharing with service providers',
     paragraphs: ['We use trusted processors who only receive data needed for their service:'],
     bullets: [
-      'Supabase — database hosting, authentication, file storage, and realtime features.',
-      'Stripe — payment processing for paid course enrollments.',
-      'Bunny.net (Bunny Stream) — video hosting, transcoding, and delivery.',
-      'Google — OAuth sign-in and font delivery (Material Symbols).',
-      'Vercel — frontend hosting and privacy-friendly page analytics (only if you accept analytics cookies).',
-      'Sentry — error and performance monitoring when configured.',
-      'Resend — transactional email delivery.',
-      'Twilio — SMS OTP for phone verification when enabled.',
-      'Redis hosting provider — short-lived caching and rate limiting when enabled.',
+      'Supabase \u2014 database hosting, authentication, file storage, and realtime features.',
+      'Stripe \u2014 payment processing for paid course enrollments.',
+      'Bunny.net (Bunny Stream) \u2014 video hosting, transcoding, and delivery.',
+      'Google \u2014 OAuth sign-in and font delivery (Material Symbols).',
+      'Vercel \u2014 frontend hosting and privacy-friendly page analytics (only if you accept analytics cookies).',
+      'Sentry \u2014 error and performance monitoring when configured.',
+      'Resend \u2014 transactional email delivery.',
+      'Twilio \u2014 SMS OTP for phone verification when enabled.',
+      'Redis hosting provider \u2014 short-lived caching and rate limiting when enabled.',
     ],
   },
   {
     id: 'cookies',
-    title: '7. Cookies & similar technologies',
+    title: '7. Cookies & local storage',
     paragraphs: [
-      'We use cookies and local storage as described in our Cookie section below and in your cookie preference centre. Essential cookies are required for login and security. Optional categories include functional preferences and analytics.',
-      'You can manage optional cookies at any time using the “Cookie preferences” control in the site footer or banner.',
+      'We use cookies and browser localStorage as described in our Cookie Policy and your cookie preference centre. Your consent choice is stored entirely in localStorage on your device and is never sent to our servers. Essential cookies are required for login and security. Optional categories include functional preferences and analytics.',
+      'You can manage optional cookies at any time via the \u201cCookie Preferences\u201d section in Settings or the link in the site footer.',
     ],
     bullets: [
-      'Essential (always on): access_token, refresh_token, user_role (httpOnly session cookies); lms_device_id (recalls your cookie choices); Supabase OAuth/PKCE cookies during Google sign-in.',
-      'Functional (optional): sidebar_state UI cookie; admin course-creation drafts in localStorage.',
-      'Analytics (optional): Vercel Analytics in production for aggregated page views.',
+      'Essential (always on): access_token, refresh_token, user_role (httpOnly session cookies); Supabase OAuth/PKCE cookies during Google sign-in; lms:cookie-consent (localStorage consent record).',
+      'Functional (optional): lms:user-preferences (theme, sidebar, video quality in localStorage); admin course-creation drafts in localStorage.',
+      'Analytics (optional): lms:analytics-buffer (local page view tracking); Vercel Analytics in production for aggregated page views.',
     ],
   },
   {
@@ -131,7 +131,7 @@ export const privacySections: LegalSection[] = [
     id: 'changes',
     title: '13. Changes to this Policy',
     paragraphs: [
-      'We may update this Policy from time to time. The “Last updated” date at the top will change when we do. Material changes may be notified via the Platform or email where appropriate.',
+      'We may update this Policy from time to time. The \u201cLast updated\u201d date at the top will change when we do. Material changes may be notified via the Platform or email where appropriate.',
     ],
   },
 ];
@@ -141,7 +141,7 @@ export const termsSections: LegalSection[] = [
     id: 'agreement',
     title: '1. Agreement to Terms',
     paragraphs: [
-      'These Terms and Conditions (“Terms”) govern your access to and use of the Al-Qudwah learning platform (the “Platform”) operated by Al-Qudwah. By creating an account, enrolling in a course, or using any part of the Platform, you agree to these Terms and our Privacy Policy.',
+      'These Terms and Conditions (\u201cTerms\u201d) govern your access to and use of the Al-Qudwah learning platform (the \u201cPlatform\u201d) operated by Al-Qudwah. By creating an account, enrolling in a course, or using any part of the Platform, you agree to these Terms and our Privacy Policy.',
       'If you do not agree, you must not use the Platform.',
     ],
   },
@@ -207,7 +207,7 @@ export const termsSections: LegalSection[] = [
     id: 'disclaimers',
     title: '9. Disclaimers',
     paragraphs: [
-      'The Platform and courses are provided “as is” and “as available”. We do not guarantee uninterrupted access, error-free operation, or specific educational outcomes. Islamic educational content is for learning purposes and does not replace qualified scholarly guidance where applicable.',
+      'The Platform and courses are provided \u201cas is\u201d and \u201cas available\u201d. We do not guarantee uninterrupted access, error-free operation, or specific educational outcomes. Islamic educational content is for learning purposes and does not replace qualified scholarly guidance where applicable.',
     ],
   },
   {
@@ -251,9 +251,10 @@ export const termsSections: LegalSection[] = [
 export const cookiePolicySections: LegalSection[] = [
   {
     id: 'overview',
-    title: 'Cookie overview',
+    title: 'Cookie & local storage overview',
     paragraphs: [
-      'Cookies are small text files stored on your device. We also use local storage for some preferences. You can accept all cookies, reject non-essential cookies, or choose categories below.',
+      'We use cookies (small text files) and browser localStorage to provide a fast, personalised learning experience. Your cookie preferences are stored locally on your device \u2014 we never send them to a remote server. This means your choice is remembered instantly on your device across browser sessions.',
+      'You can accept all cookies, reject non-essential cookies, or choose individual categories below. You may change your preferences at any time from Settings or the cookie banner link in the footer.',
     ],
   },
   {
@@ -263,31 +264,48 @@ export const cookiePolicySections: LegalSection[] = [
       'These are necessary for login, session security, and OAuth sign-in. They cannot be disabled while using the Platform.',
     ],
     bullets: [
-      'access_token — httpOnly session JWT (≈60 minutes).',
-      'refresh_token — httpOnly refresh token (≈30 days).',
-      'user_role — httpOnly role hint for routing.',
-      'Supabase PKCE / OAuth cookies — temporary, during Google sign-in.',
+      'access_token \u2014 httpOnly session JWT (\u224860 minutes).',
+      'refresh_token \u2014 httpOnly refresh token (\u224830 days).',
+      'user_role \u2014 httpOnly role hint for routing.',
+      'Supabase PKCE / OAuth cookies \u2014 temporary, during Google sign-in.',
+      'lms:cookie-consent \u2014 localStorage record of your cookie choices (never expires until cleared).',
     ],
   },
   {
     id: 'functional',
     title: 'Functional cookies & storage (optional)',
     paragraphs: [
-      'Remember UI preferences and save admin course drafts locally. Not required for core learning.',
+      'Remember UI preferences and save admin course drafts locally. These are stored in browser localStorage on your device and are not transmitted to our servers. Not required for core learning.',
     ],
     bullets: [
-      'sidebar_state — remembers sidebar open/closed (7 days).',
-      'lms:create-course-draft:{userId} — localStorage draft for course creation wizard (admins).',
+      'lms:user-preferences \u2014 sidebar state, theme, video quality, autoplay setting (localStorage, persistent).',
+      'lms:create-course-draft:{userId} \u2014 localStorage draft for course creation wizard (admins).',
+      'sidebar_state \u2014 remembers sidebar open/closed (cookie, 7 days).',
     ],
   },
   {
     id: 'analytics',
-    title: 'Analytics cookies (optional)',
+    title: 'Analytics (optional)',
     paragraphs: [
-      'Help us understand aggregated traffic and improve the Platform. We do not use this category for advertising.',
+      'Help us understand aggregated traffic and improve the Platform. Analytics data is buffered in localStorage on your device and used to optimise your experience. We do not use this category for advertising or share it with third parties.',
     ],
     bullets: [
-      'Vercel Analytics — privacy-oriented page view metrics in production only.',
+      'lms:analytics-buffer \u2014 localStorage buffer of page views and interactions (capped at 50 events, never sent to external servers).',
+      'Vercel Analytics \u2014 privacy-oriented page view metrics in production only (when enabled).',
+    ],
+  },
+  {
+    id: 'cross-browser',
+    title: 'Cross-browser on the same device',
+    paragraphs: [
+      'Because preferences are stored in browser localStorage, each browser on your device maintains its own consent record. You will be asked once per browser. Your choices do not transfer between different browsers but remain persistent within the same browser indefinitely.',
+    ],
+  },
+  {
+    id: 'manage',
+    title: 'Managing your preferences',
+    paragraphs: [
+      'You can update or withdraw cookie consent at any time via the \u201cCookie Preferences\u201d section in your account Settings page, or by clicking the cookie preferences link in the site footer. Clearing your browser storage will reset your consent choices.',
     ],
   },
 ];

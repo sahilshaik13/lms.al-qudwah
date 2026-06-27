@@ -8,9 +8,9 @@ import {
   COOKIE_CONSENT_VERSION,
   DEFAULT_ACCEPT_ALL,
   DEFAULT_ESSENTIAL_ONLY,
-  hydrateCookieConsentFromServer,
-  persistCookieConsent,
+  hasCookieConsentChoice,
   readCookieConsent,
+  writeCookieConsent,
   type CookieConsentPreferences,
 } from '@/lib/cookie-consent';
 import { cookiePolicySections } from '@/lib/legal-content';
@@ -75,34 +75,19 @@ function CategoryToggle({
 }
 
 export function CookieConsentBanner() {
-  const [hydrated, setHydrated] = useState(false);
   const [visible, setVisible] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [functional, setFunctional] = useState(false);
   const [analytics, setAnalytics] = useState(false);
-  const [saving, setSaving] = useState(false);
 
-  const applyPreferences = useCallback(async (prefs: CookieConsentPreferences) => {
-    setSaving(true);
-    try {
-      await persistCookieConsent(prefs);
-      setVisible(false);
-      setShowSettings(false);
-    } finally {
-      setSaving(false);
-    }
+  const applyPreferences = useCallback((prefs: CookieConsentPreferences) => {
+    writeCookieConsent(prefs);
+    setVisible(false);
+    setShowSettings(false);
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    void hydrateCookieConsentFromServer().then((hasChoice) => {
-      if (cancelled) return;
-      setVisible(!hasChoice);
-      setHydrated(true);
-    });
-    return () => {
-      cancelled = true;
-    };
+    setVisible(!hasCookieConsentChoice());
   }, []);
 
   useEffect(() => {
@@ -130,11 +115,10 @@ export function CookieConsentBanner() {
     };
   }, []);
 
-  if (!hydrated || !visible) return null;
+  if (!visible) return null;
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-end justify-center p-4 sm:p-6">
-      {/* Backdrop */}
+    <div className="fixed inset-0 z-[9999] flex items-end justify-center p-4 sm:p-6">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-[2px]" aria-hidden />
 
       <div
@@ -149,7 +133,6 @@ export function CookieConsentBanner() {
         <div className="overflow-hidden rounded-2xl border border-outline-variant/60 bg-surface-container-high shadow-[0_24px_80px_rgba(0,0,0,0.55)] ring-1 ring-primary/10">
           {!showSettings ? (
             <div className="p-5 sm:p-6">
-              {/* Header */}
               <div className="flex gap-4">
                 <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary ring-1 ring-primary/20">
                   <MaterialIcon name="cookie" size={22} />
@@ -165,7 +148,6 @@ export function CookieConsentBanner() {
                 </div>
               </div>
 
-              {/* Category preview */}
               <div className="mt-4 flex flex-wrap gap-2">
                 {COOKIE_CATEGORIES.map((cat) => (
                   <span
@@ -175,7 +157,7 @@ export function CookieConsentBanner() {
                     <MaterialIcon name={cat.icon} size={13} className="text-primary/80" />
                     {cat.label}
                     {cat.alwaysOn && (
-                      <span className="text-[9px] uppercase tracking-wider text-primary">· on</span>
+                      <span className="text-[9px] uppercase tracking-wider text-primary">Always on</span>
                     )}
                   </span>
                 ))}
@@ -193,13 +175,11 @@ export function CookieConsentBanner() {
                 .
               </p>
 
-              {/* Actions */}
               <div className="mt-5 flex flex-col-reverse gap-2 border-t border-surface-variant/80 pt-5 sm:flex-row sm:items-center sm:justify-between">
                 <button
                   type="button"
-                  disabled={saving}
-                  onClick={() => void applyPreferences(DEFAULT_ESSENTIAL_ONLY)}
-                  className="px-1 py-2.5 text-center text-sm font-medium text-on-surface-variant transition-colors hover:text-on-surface disabled:opacity-50 sm:text-left"
+                  onClick={() => applyPreferences(DEFAULT_ESSENTIAL_ONLY)}
+                  className="px-1 py-2.5 text-center text-sm font-medium text-on-surface-variant transition-colors hover:text-on-surface sm:text-left"
                 >
                   Essential only
                 </button>
@@ -219,11 +199,10 @@ export function CookieConsentBanner() {
                   </button>
                   <button
                     type="button"
-                    disabled={saving}
-                    onClick={() => void applyPreferences(DEFAULT_ACCEPT_ALL)}
-                    className="inline-flex items-center justify-center rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-on-primary shadow-[0_0_20px_rgba(126,217,158,0.25)] transition-all hover:bg-primary-fixed-dim hover:shadow-[0_0_28px_rgba(126,217,158,0.35)] disabled:opacity-50"
+                    onClick={() => applyPreferences(DEFAULT_ACCEPT_ALL)}
+                    className="inline-flex items-center justify-center rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-on-primary shadow-[0_0_20px_rgba(126,217,158,0.25)] transition-all hover:bg-primary-fixed-dim hover:shadow-[0_0_28px_rgba(126,217,158,0.35)]"
                   >
-                    {saving ? 'Saving…' : 'Allow all cookies'}
+                    Allow all cookies
                   </button>
                 </div>
               </div>
@@ -276,35 +255,33 @@ export function CookieConsentBanner() {
               <div className="mt-5 flex flex-col-reverse gap-2 border-t border-surface-variant/80 pt-5 sm:flex-row sm:justify-end">
                 <button
                   type="button"
-                  disabled={saving}
                   onClick={() =>
-                    void applyPreferences({
+                    applyPreferences({
                       version: COOKIE_CONSENT_VERSION,
                       essential: true,
                       functional: false,
                       analytics: false,
-                      updatedAt: new Date().toISOString(),
+                      acceptedAt: new Date().toISOString(),
                     })
                   }
-                  className="inline-flex items-center justify-center rounded-full border border-surface-variant px-5 py-2.5 text-sm font-semibold text-on-surface-variant transition-colors hover:border-primary/30 hover:text-on-surface disabled:opacity-50"
+                  className="inline-flex items-center justify-center rounded-full border border-surface-variant px-5 py-2.5 text-sm font-semibold text-on-surface-variant transition-colors hover:border-primary/30 hover:text-on-surface"
                 >
                   Essential only
                 </button>
                 <button
                   type="button"
-                  disabled={saving}
                   onClick={() =>
-                    void applyPreferences({
+                    applyPreferences({
                       version: COOKIE_CONSENT_VERSION,
                       essential: true,
                       functional,
                       analytics,
-                      updatedAt: new Date().toISOString(),
+                      acceptedAt: new Date().toISOString(),
                     })
                   }
-                  className="inline-flex items-center justify-center rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-on-primary shadow-[0_0_20px_rgba(126,217,158,0.25)] transition-all hover:bg-primary-fixed-dim disabled:opacity-50"
+                  className="inline-flex items-center justify-center rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-on-primary shadow-[0_0_20px_rgba(126,217,158,0.25)] transition-all hover:bg-primary-fixed-dim"
                 >
-                  {saving ? 'Saving…' : 'Save preferences'}
+                  Save preferences
                 </button>
               </div>
             </div>

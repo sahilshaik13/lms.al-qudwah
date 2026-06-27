@@ -11,9 +11,19 @@ import { MaterialIcon } from '@/components/lms/material-icon';
 import { ProfilePictureUpload } from '@/components/lms/profile-picture-upload';
 import { PhoneInput } from '@/components/phone-input';
 import { isValidPhoneNumber } from '@/lib/phone-utils';
+import { Switch } from '@/components/ui/switch';
+import {
+  COOKIE_CONSENT_VERSION,
+  readCookieConsent,
+  writeCookieConsent,
+  clearCookieConsent,
+  type CookieConsentPreferences,
+} from '@/lib/cookie-consent';
+import { clearAnalyticsBuffer } from '@/lib/cookie-analytics';
+import { clearPreferences } from '@/lib/cookie-preferences';
 import { cn } from '@/lib/utils';
 
-const TABS = ['Profile', 'Account & Security', 'Notifications'] as const;
+const TABS = ['Profile', 'Account & Security', 'Privacy', 'Notifications'] as const;
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -297,11 +307,125 @@ export default function SettingsPage() {
             </ul>
           )}
         </section>
+      ) : activeTab === 'Privacy' ? (
+        <CookiePreferencesSection />
       ) : (
         <p className="font-text-sm text-on-surface-variant">
           {activeTab} settings coming soon.
         </p>
       )}
     </StudentShell>
+  );
+}
+
+function CookiePreferencesSection() {
+  const [consent, setConsent] = useState<CookieConsentPreferences | null>(null);
+  const [functional, setFunctional] = useState(false);
+  const [analytics, setAnalytics] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    const current = readCookieConsent();
+    setConsent(current);
+    setFunctional(current?.functional ?? false);
+    setAnalytics(current?.analytics ?? false);
+  }, []);
+
+  const handleSave = () => {
+    const prefs: CookieConsentPreferences = {
+      version: COOKIE_CONSENT_VERSION,
+      essential: true,
+      functional,
+      analytics,
+      acceptedAt: new Date().toISOString(),
+    };
+    writeCookieConsent(prefs);
+    setConsent(prefs);
+
+    if (!functional) clearPreferences();
+    if (!analytics) clearAnalyticsBuffer();
+
+    setSaved(true);
+    setTimeout(() => setSaved(false), 2500);
+  };
+
+  const handleReset = () => {
+    clearCookieConsent();
+    clearPreferences();
+    clearAnalyticsBuffer();
+    setConsent(null);
+    setFunctional(false);
+    setAnalytics(false);
+    setSaved(false);
+  };
+
+  return (
+    <section className="max-w-xl space-y-6">
+      <div className="rounded-lg border border-outline-variant bg-surface-container-low p-padding-card">
+        <div className="flex items-center gap-3 mb-4">
+          <div className="flex size-10 items-center justify-center rounded-lg bg-primary/12 text-primary">
+            <MaterialIcon name="cookie" size={20} />
+          </div>
+          <div>
+            <h3 className="font-text-lg text-on-surface font-semibold">Cookie Preferences</h3>
+            <p className="font-text-sm text-on-surface-variant">
+              {consent
+                ? `Last updated ${new Date(consent.acceptedAt).toLocaleDateString()}`
+                : 'No preference set yet'}
+            </p>
+          </div>
+        </div>
+
+        <div className="space-y-4">
+          <div className="flex items-center justify-between rounded-lg border border-primary/20 bg-primary/5 px-4 py-3">
+            <div>
+              <p className="font-text-sm font-semibold text-on-surface">Essential</p>
+              <p className="text-xs text-on-surface-variant">Login, session security, OAuth</p>
+            </div>
+            <span className="rounded-full bg-primary/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-primary">
+              Always on
+            </span>
+          </div>
+
+          <div className="flex items-center justify-between rounded-lg border border-outline-variant px-4 py-3">
+            <div>
+              <p className="font-text-sm font-semibold text-on-surface">Functional</p>
+              <p className="text-xs text-on-surface-variant">UI preferences, theme, sidebar state</p>
+            </div>
+            <Switch checked={functional} onCheckedChange={setFunctional} aria-label="Toggle functional cookies" />
+          </div>
+
+          <div className="flex items-center justify-between rounded-lg border border-outline-variant px-4 py-3">
+            <div>
+              <p className="font-text-sm font-semibold text-on-surface">Analytics</p>
+              <p className="text-xs text-on-surface-variant">Page views and usage metrics (local only)</p>
+            </div>
+            <Switch checked={analytics} onCheckedChange={setAnalytics} aria-label="Toggle analytics cookies" />
+          </div>
+        </div>
+
+        <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-between">
+          <button
+            type="button"
+            onClick={handleReset}
+            className="rounded-md border border-outline-variant px-4 py-2 font-text-sm text-on-surface-variant transition-colors hover:border-destructive hover:text-destructive"
+          >
+            Reset all cookie data
+          </button>
+          <button
+            type="button"
+            onClick={handleSave}
+            className="rounded-md bg-primary px-5 py-2 font-text-sm font-semibold text-on-primary shadow-[0_0_15px_rgba(126,217,158,0.2)] transition-all hover:bg-primary-container hover:text-on-primary-container"
+          >
+            {saved ? 'Saved!' : 'Save Preferences'}
+          </button>
+        </div>
+      </div>
+
+      <p className="font-text-xs text-on-surface-variant/70">
+        Your preferences are stored locally in your browser. They are never sent to our servers.
+        Clearing browser data will reset your choices.
+      </p>
+    </section>
   );
 }

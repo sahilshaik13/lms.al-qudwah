@@ -119,11 +119,11 @@ export function CookieConsentBanner() {
 
   return (
     <div className="fixed inset-0 z-[9999] flex items-end justify-center p-4 sm:p-6">
-      <div className="absolute inset-0 bg-black/50 backdrop-blur-[2px]" aria-hidden />
+      <div className="absolute inset-0 bg-black/50 backdrop-blur-[2px] pointer-events-none" aria-hidden />
 
       <div
         className={cn(
-          'relative w-full animate-in fade-in slide-in-from-bottom-4 duration-300',
+          'relative z-10 w-full pointer-events-auto animate-in fade-in slide-in-from-bottom-4 duration-300',
           showSettings ? 'max-w-lg' : 'max-w-2xl'
         )}
         role="dialog"

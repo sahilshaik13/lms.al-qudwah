@@ -15,6 +15,7 @@ from app.schemas.auth import (
     MessageResponse,
     RealtimeTokenResponse,
     ResetPasswordRequest,
+    SessionResponse,
     SignUpComplete,
     Token,
     UserResponse,
@@ -146,6 +147,64 @@ def _attach_device_session(
     device_session = register_device_session(db, user.id, request)
     db.commit()
     set_device_session_cookie(response, device_session.id)
+
+
+def _finalize_authenticated_session(
+    request: Request,
+    response: Response,
+    db: Session,
+    user: User,
+) -> UserResponse:
+    if user.role == "student":
+        from app.services.learning_activity_service import touch_student_session_today
+
+        touch_student_session_today(db, user.id)
+    session_id = _parse_device_session_id(request)
+    device_session = ensure_device_session(db, user.id, session_id, request)
+    db.commit()
+    if session_id != device_session.id:
+        set_device_session_cookie(response, device_session.id)
+    return UserResponse.model_validate(user)
+
+
+@router.get("/session", response_model=SessionResponse)
+def get_session(
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    """Resolve the current session without 401 for signed-out visitors.
+
+    Silently refreshes an expired access token when a valid refresh cookie exists.
+    """
+    user = get_optional_current_user(request, db)
+    if user:
+        return SessionResponse(
+            authenticated=True,
+            user=_finalize_authenticated_session(request, response, db, user),
+        )
+
+    refresh_token = request.cookies.get(REFRESH_TOKEN_COOKIE)
+    if not refresh_token:
+        return SessionResponse(authenticated=False, user=None)
+
+    try:
+        access_token, new_refresh, user = refresh_access_token(db, refresh_token)
+    except Exception:
+        _clear_auth_cookies(response)
+        return SessionResponse(authenticated=False, user=None)
+
+    _set_auth_cookies(
+        response, access_token, new_refresh, user_role=str(user.role)
+    )
+    session_id = _parse_device_session_id(request)
+    device_session = ensure_device_session(db, user.id, session_id, request)
+    db.commit()
+    set_device_session_cookie(response, device_session.id)
+    return SessionResponse(
+        authenticated=True,
+        user=_finalize_authenticated_session(request, response, db, user),
+    )
 
 
 @router.post("/register", response_model=MessageResponse)
@@ -293,16 +352,7 @@ def get_me(
     current_user: User = Depends(get_current_active_user),
     db: Session = Depends(get_db),
 ):
-    if current_user.role == "student":
-        from app.services.learning_activity_service import touch_student_session_today
-
-        touch_student_session_today(db, current_user.id)
-    session_id = _parse_device_session_id(request)
-    device_session = ensure_device_session(db, current_user.id, session_id, request)
-    db.commit()
-    if session_id != device_session.id:
-        set_device_session_cookie(response, device_session.id)
-    return UserResponse.model_validate(current_user)
+    return _finalize_authenticated_session(request, response, db, current_user)
 
 
 @router.get("/realtime-token", response_model=RealtimeTokenResponse)

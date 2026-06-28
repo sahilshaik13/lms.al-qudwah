@@ -14,7 +14,7 @@ import { User } from './types';
 import {
   loginWithMethod,
   registerComplete,
-  getCurrentUser,
+  resolveAuthUser,
   logout as apiLogout,
   UserResponse,
   LoginPayload,
@@ -79,20 +79,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const refreshUser = useCallback(async () => {
     try {
-      const userResponse = await getCurrentUser();
-      const nextUser = convertUser(userResponse);
-      setUser(nextUser);
-      writeCachedUser(nextUser);
-      setStoredToken(COOKIE_SESSION_SENTINEL);
-      setSessionValidated(true);
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 401) {
+      const userResponse = await resolveAuthUser();
+      if (!userResponse) {
         clearStoredSession();
         setUser(null);
         setSessionValidated(false);
         return;
       }
-
+      const nextUser = convertUser(userResponse);
+      setUser(nextUser);
+      writeCachedUser(nextUser);
+      setStoredToken(COOKIE_SESSION_SENTINEL);
+      setSessionValidated(true);
+    } catch {
       setSessionValidated(false);
     }
   }, []);
@@ -103,26 +102,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       for (let attempt = 0; attempt < 3; attempt++) {
         try {
-          // Cookie/refresh-driven: apiFetch transparently refreshes an expired
-          // access token via the httpOnly refresh cookie before failing.
           const userResponse = await Promise.race([
-            getCurrentUser(),
+            resolveAuthUser(),
             sleep(5000).then(() => {
               throw new ApiError('Auth check timed out', undefined, true);
             }),
           ]);
-          const nextUser = convertUser(userResponse);
-          setUser(nextUser);
-          writeCachedUser(nextUser);
-          setStoredToken(COOKIE_SESSION_SENTINEL);
-          setSessionValidated(true);
-          break;
-        } catch (error) {
-          if (error instanceof ApiError && error.status === 401) {
+          if (userResponse) {
+            const nextUser = convertUser(userResponse);
+            setUser(nextUser);
+            writeCachedUser(nextUser);
+            setStoredToken(COOKIE_SESSION_SENTINEL);
+            setSessionValidated(true);
+          } else {
             clearStoredSession();
             setUser(null);
-            break;
           }
+          break;
+        } catch (error) {
           if (attempt < 2) {
             await sleep(500);
           }

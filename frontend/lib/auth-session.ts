@@ -62,18 +62,16 @@ export function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** Remove any legacy tokens/user/cache keys written before the in-memory migration. */
+/** Keys removed once on startup — legacy JWT/user blobs only (not consent or app caches). */
+const LEGACY_LOCAL_STORAGE_KEYS = new Set(['token', 'lms:user', 'access_token', 'refresh_token']);
+
+/** Remove any legacy tokens/user blobs written before the in-memory migration. */
 export function purgeLegacyLocalStorage(): void {
   if (typeof window === 'undefined') return;
 
-  const keysToRemove: string[] = [];
-  for (let i = 0; i < localStorage.length; i += 1) {
-    const key = localStorage.key(i);
-    if (key && (key === 'token' || key === 'lms:user' || key.startsWith('lms:'))) {
-      keysToRemove.push(key);
-    }
-  }
-  keysToRemove.forEach((key) => localStorage.removeItem(key));
+  LEGACY_LOCAL_STORAGE_KEYS.forEach((key) => {
+    localStorage.removeItem(key);
+  });
 }
 
 /** Clear session and send the user to login (expired/invalid token). */

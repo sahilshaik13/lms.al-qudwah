@@ -20,6 +20,13 @@ export function LegalFooterLinks({ className = '' }: { className?: string }) {
           {link.label}
         </Link>
       ))}
+      <button
+        type="button"
+        data-open-cookie-preferences
+        className="text-on-surface-variant transition-colors hover:text-primary"
+      >
+        Cookie preferences
+      </button>
     </div>
   );
 }

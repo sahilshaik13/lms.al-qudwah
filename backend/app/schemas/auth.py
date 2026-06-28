@@ -114,6 +114,13 @@ class RealtimeTokenResponse(BaseModel):
     expires_in: int
 
 
+class SessionResponse(BaseModel):
+    """Always HTTP 200 — distinguishes signed-out visitors from active sessions."""
+
+    authenticated: bool
+    user: Optional[UserResponse] = None
+
+
 class MessageResponse(BaseModel):
     message: str
 

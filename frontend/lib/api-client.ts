@@ -199,7 +199,8 @@ async function requestWithRefresh<T>(
     !isRetry &&
     !endpoint.startsWith("/auth/refresh") &&
     !endpoint.startsWith("/auth/login") &&
-    !endpoint.startsWith("/auth/me")
+    !endpoint.startsWith("/auth/me") &&
+    !endpoint.startsWith("/auth/session")
   ) {
     const refreshed = await refreshAuthSession();
     if (refreshed) {
@@ -231,7 +232,9 @@ async function requestWithRefresh<T>(
       typeof errorData.code === "string" ? errorData.code : undefined
     );
     const quietEndpoint =
-      endpoint.includes("/notifications") || endpoint.includes("/auth/realtime-token");
+      endpoint.includes("/notifications") ||
+      endpoint.includes("/auth/realtime-token") ||
+      endpoint.includes("/auth/session");
     if (
       process.env.NODE_ENV === "development" &&
       !suppressGlobalError &&
@@ -307,6 +310,25 @@ export async function resetPassword(payload: {
 
 export async function getCurrentUser(): Promise<UserResponse> {
   return apiFetch<UserResponse>("/auth/me", { skipAuthRedirect: true });
+}
+
+export interface AuthSessionResponse {
+  authenticated: boolean;
+  user: UserResponse | null;
+}
+
+/** Always 200 — restores cookie sessions without 401 noise for guests. */
+export async function getAuthSession(): Promise<AuthSessionResponse> {
+  return apiFetch<AuthSessionResponse>("/auth/session", {
+    skipAuthRedirect: true,
+    suppressGlobalError: true,
+  });
+}
+
+/** Resolve the signed-in user, silently refreshing when the access cookie expired. */
+export async function resolveAuthUser(): Promise<UserResponse | null> {
+  const session = await getAuthSession();
+  return session.authenticated && session.user ? session.user : null;
 }
 
 export async function updateUserSettings(payload: UserSettingsPayload): Promise<UserResponse> {

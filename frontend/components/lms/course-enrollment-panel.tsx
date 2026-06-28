@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import type { CheckoutIntentResponse, Course } from '@/lib/types';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import {
   CourseEnrollmentView,
   CourseEnrollmentSkeleton,
@@ -240,6 +240,9 @@ export function CourseEnrollmentPanel({
         <SheetTitle className="sr-only">
           {course?.title ? `Enroll in ${course.title}` : 'Course enrollment'}
         </SheetTitle>
+        <SheetDescription className="sr-only">
+          Course details, curriculum preview, and enrollment options.
+        </SheetDescription>
         <div className="min-w-0 px-4 pb-8 pt-14 md:px-margin-page md:pb-10 pb-safe max-w-full">
           {loading ? (
             <CourseEnrollmentSkeleton />

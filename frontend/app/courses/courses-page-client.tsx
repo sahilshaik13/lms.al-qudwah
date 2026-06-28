@@ -8,6 +8,7 @@ import { CourseCatalogView } from '@/components/lms/course-catalog-view';
 import { CourseEnrollmentPanel } from '@/components/lms/course-enrollment-panel';
 import { usePublicCourses } from '@/hooks/use-public-courses';
 import { useStudentEnrollments } from '@/hooks/use-student-enrollments';
+import { useCookieConsentResolved } from '@/hooks/use-cookie-consent-resolved';
 
 export function CoursesPageClient() {
   const router = useRouter();
@@ -55,7 +56,8 @@ export function CoursesPageClient() {
     [refreshEnrollments]
   );
 
-  const panelOpen = Boolean(enrollCourseId);
+  const consentResolved = useCookieConsentResolved();
+  const panelOpen = Boolean(enrollCourseId) && consentResolved;
   const signInReturnPath = enrollCourseId ? `/courses?enroll=${enrollCourseId}` : undefined;
 
   return (

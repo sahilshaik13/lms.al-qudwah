@@ -6,7 +6,7 @@ import { MaterialIcon } from '@/components/lms/material-icon';
 import { ActionButton } from '@/components/lms/action-button';
 import { NavActionButton } from '@/components/lms/action-button';
 import { VideoPlayer } from '@/components/video-player';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -696,6 +696,9 @@ export function CourseEnrollmentView({
             <DialogTitle data-testid="preview-dialog-title">
               Preview: {previewLesson?.title}
             </DialogTitle>
+            <DialogDescription className="sr-only">
+              Preview lesson video before enrolling.
+            </DialogDescription>
           </DialogHeader>
           <div className="aspect-video w-full bg-black">
             {previewLesson ? (

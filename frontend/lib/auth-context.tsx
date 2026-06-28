@@ -33,7 +33,7 @@ import { clearMemoryCache } from './local-cache';
 interface AuthContextType {
   user: User | null;
   loading: boolean;
-  /** True after /auth/me succeeds — gates API hooks that need a valid token. */
+  /** True after auth bootstrap validated the session via /auth/session. */
   sessionValidated: boolean;
   signUpComplete: (payload: SignUpPayload) => Promise<void>;
   signInWithMethod: (payload: LoginPayload) => Promise<void>;

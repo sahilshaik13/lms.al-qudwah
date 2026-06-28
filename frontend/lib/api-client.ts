@@ -309,7 +309,11 @@ export async function resetPassword(payload: {
 }
 
 export async function getCurrentUser(): Promise<UserResponse> {
-  return apiFetch<UserResponse>("/auth/me", { skipAuthRedirect: true });
+  const user = await resolveAuthUser();
+  if (!user) {
+    throw new ApiError("Not authenticated", 401);
+  }
+  return user;
 }
 
 export interface AuthSessionResponse {

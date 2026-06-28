@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { MaterialIcon } from '@/components/lms/material-icon';
 import { Switch } from '@/components/ui/switch';
@@ -75,6 +76,7 @@ function CategoryToggle({
 }
 
 export function CookieConsentBanner() {
+  const [mounted, setMounted] = useState(false);
   const [visible, setVisible] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [functional, setFunctional] = useState(false);
@@ -87,7 +89,16 @@ export function CookieConsentBanner() {
   }, []);
 
   useEffect(() => {
+    setMounted(true);
     setVisible(!hasCookieConsentChoice());
+  }, []);
+
+  useEffect(() => {
+    const onConsentChange = () => {
+      setVisible(!hasCookieConsentChoice());
+    };
+    window.addEventListener('lms:cookie-consent-changed', onConsentChange);
+    return () => window.removeEventListener('lms:cookie-consent-changed', onConsentChange);
   }, []);
 
   useEffect(() => {
@@ -115,16 +126,16 @@ export function CookieConsentBanner() {
     };
   }, []);
 
-  if (!visible) return null;
+  if (!mounted || !visible) return null;
 
-  return (
-    <div className="fixed inset-0 z-[9999] flex items-end justify-center p-4 sm:p-6">
+  return createPortal(
+    <div className="fixed inset-0 z-[100000] flex items-end justify-center p-4 sm:p-6">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-[2px] pointer-events-none" aria-hidden />
 
       <div
         className={cn(
           'relative z-10 w-full pointer-events-auto animate-in fade-in slide-in-from-bottom-4 duration-300',
-          showSettings ? 'max-w-lg' : 'max-w-2xl'
+          showSettings ? 'max-w-lg' : 'max-w-2xl',
         )}
         role="dialog"
         aria-modal="true"
@@ -288,6 +299,7 @@ export function CookieConsentBanner() {
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

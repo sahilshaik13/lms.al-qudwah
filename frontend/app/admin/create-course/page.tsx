@@ -422,6 +422,7 @@ export default function CreateCoursePage() {
               setCurriculumSaveErrors([]);
             }}
             courseId={draftCourseId ?? undefined}
+            courseTitle={title}
             thumbnailFile={thumbnailFile}
             thumbnailUrl={thumbnailUrl ?? thumbnailDataUrl}
             onThumbnailChange={handleThumbnailChange}

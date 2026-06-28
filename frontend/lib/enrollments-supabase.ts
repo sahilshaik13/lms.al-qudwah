@@ -2,7 +2,7 @@ import { RealtimeChannel } from '@supabase/supabase-js';
 import { Enrollment } from './types';
 import { getSupabaseBrowserClient } from './supabase-browser';
 import { getStudentEnrollments } from './data-api';
-import { normalizeThumbnailUrl } from './thumbnail-url';
+import { resolveCourseThumbnailUrl } from './thumbnail-url';
 
 import {
   DEFAULT_CACHE_TTL_MS,
@@ -32,7 +32,7 @@ function mapEnrollment(row: SupabaseEnrollmentRow): Enrollment {
     ? {
         ...rawCourse,
         description: rawCourse.description ?? '',
-        thumbnail_url: normalizeThumbnailUrl(rawCourse.thumbnail_url) ?? '',
+        thumbnail_url: resolveCourseThumbnailUrl(rawCourse.title, rawCourse.thumbnail_url) ?? '',
       }
     : undefined;
   return {

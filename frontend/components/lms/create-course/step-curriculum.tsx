@@ -14,6 +14,7 @@ interface StepCurriculumProps {
   curriculum: CourseCurriculumDraft;
   onCurriculumChange: Dispatch<SetStateAction<CourseCurriculumDraft>>;
   courseId?: string;
+  courseTitle?: string;
   thumbnailFile: File | null;
   thumbnailUrl?: string | null;
   onThumbnailChange: (f: File | null) => void;
@@ -29,6 +30,7 @@ export function StepCurriculum({
   curriculum,
   onCurriculumChange,
   courseId,
+  courseTitle,
   thumbnailFile,
   thumbnailUrl,
   onThumbnailChange,
@@ -60,6 +62,7 @@ export function StepCurriculum({
         <h4 className="font-text-xl text-text-xl text-on-surface">Course Thumbnail</h4>
         <div className="[&_label]:form-label [&_input]:form-input-dark [&_.text-muted-foreground]:text-on-surface-variant">
           <CourseThumbnailUpload
+            courseTitle={courseTitle}
             thumbnailUrl={thumbnailUrl}
             pendingFile={thumbnailFile}
             onPendingFileChange={onThumbnailChange}

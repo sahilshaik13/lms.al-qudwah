@@ -1,6 +1,6 @@
 // FastAPI data layer - replaces Supabase direct calls
 import { apiFetch, UserResponse } from "./api-client";
-import { normalizeThumbnailUrl } from "./thumbnail-url";
+import { resolveCourseThumbnailUrl } from "./thumbnail-url";
 import { getApiBaseUrl } from "./backend-health";
 import { ApiError } from "./auth-session";
 import {
@@ -39,28 +39,37 @@ const protectedFetch = {
 } as const;
 
 // Course endpoints
+function withCourseThumbnail<T extends { title: string; thumbnail_url?: string | null }>(course: T): T {
+  return {
+    ...course,
+    thumbnail_url: resolveCourseThumbnailUrl(course.title, course.thumbnail_url) ?? "",
+  };
+}
+
 export async function getCourses(): Promise<Course[]> {
   const courses = await apiFetch<Course[]>("/courses/public");
-  return courses;
+  return courses.map(withCourseThumbnail);
 }
 
 export async function searchCourses(query: string): Promise<Course[]> {
   const q = query.trim();
   if (!q) return getCourses();
-  return apiFetch<Course[]>(`/courses/public/search?q=${encodeURIComponent(q)}`);
+  const courses = await apiFetch<Course[]>(`/courses/public/search?q=${encodeURIComponent(q)}`);
+  return courses.map(withCourseThumbnail);
 }
 
 export async function getCourse(id: string): Promise<Course | null> {
   try {
     const course = await apiFetch<Course>(`/courses/public/${id}`);
-    return course;
+    return withCourseThumbnail(course);
   } catch (error) {
     return null;
   }
 }
 
 export async function getEnrolledCourse(courseId: string): Promise<Course> {
-  return apiFetch<Course>(`/student/courses/${courseId}`);
+  const course = await apiFetch<Course>(`/student/courses/${courseId}`);
+  return withCourseThumbnail(course);
 }
 
 export async function searchCourseLessons(
@@ -123,7 +132,7 @@ export async function getStudentEnrollments(): Promise<Enrollment[]> {
       ? {
           ...raw,
           description: raw.description ?? "",
-          thumbnail_url: normalizeThumbnailUrl(raw.thumbnail_url) ?? "",
+          thumbnail_url: resolveCourseThumbnailUrl(raw.title, raw.thumbnail_url) ?? "",
         }
       : undefined;
     return { ...e, courses };

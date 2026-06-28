@@ -36,24 +36,16 @@ def _coerce_video_status(value: Any) -> str:
 
 
 def maybe_set_course_thumbnail_from_video(db, lesson: Lesson, video_id: str) -> None:
-    """Generate a frame thumbnail on Bunny when the course has no manual thumbnail."""
+    """Set course thumbnail from Supabase courses/ folder when none is stored."""
+    del video_id
     if not lesson.section or not lesson.section.course:
         return
     course: Course = lesson.section.course
     if course.thumbnail_url:
         return
-    try:
-        update_video(video_id, thumbnail_time_ms=30_000)
-        details = get_asset_details(video_id)
-        if details.thumbnail_url:
-            course.thumbnail_url = details.thumbnail_url
-    except Exception as exc:
-        logger.warning(
-            "Auto thumbnail failed for course %s video %s: %s",
-            course.id,
-            video_id,
-            exc,
-        )
+    from app.services.bunny_thumbnail_service import build_course_thumbnail_public_url
+
+    course.thumbnail_url = build_course_thumbnail_public_url(course.title)
 
 
 def process_bunny_video_webhook(payload: dict[str, Any]) -> None:

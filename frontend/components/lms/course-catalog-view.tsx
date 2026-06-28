@@ -7,7 +7,7 @@ import { MaterialIcon } from '@/components/lms/material-icon';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Course } from '@/lib/types';
 import { searchCourses } from '@/lib/data-api';
-import { normalizeThumbnailUrl } from '@/lib/thumbnail-url';
+import { resolveCourseThumbnailUrl } from '@/lib/thumbnail-url';
 import { formatPriceDisplay, isFreePrice } from '@/lib/price';
 
 const LEVEL_FILTERS = [
@@ -98,7 +98,7 @@ function CourseCatalogCard({
   isEnrolled = false,
   onOpenCourse,
 }: CourseCatalogCardProps) {
-  const thumbnailUrl = normalizeThumbnailUrl(course.thumbnail_url);
+  const thumbnailUrl = resolveCourseThumbnailUrl(course.title, course.thumbnail_url);
   const imgSrc = thumbnailUrl || PLACEHOLDER_IMAGES[index % PLACEHOLDER_IMAGES.length];
   const category = resolveCourseCategory(course);
   const priceLabel = isFreePrice(course.price)

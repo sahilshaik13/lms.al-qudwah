@@ -1,7 +1,7 @@
 import { RealtimeChannel } from '@supabase/supabase-js';
 import { Course } from './types';
 import { normalizePrice } from './price';
-import { normalizeThumbnailUrl } from './thumbnail-url';
+import { resolveCourseThumbnailUrl } from './thumbnail-url';
 import {
   getSupabaseAnonClient,
   getSupabaseBrowserClient,
@@ -45,7 +45,7 @@ function mapCourse(row: SupabaseCourseRow): Course {
     instructor_id: row.instructor_id,
     price: normalizePrice(row.price),
     is_subscription: row.is_subscription,
-    thumbnail_url: normalizeThumbnailUrl(row.thumbnail_url) ?? '',
+    thumbnail_url: resolveCourseThumbnailUrl(row.title, row.thumbnail_url) ?? '',
     status: row.status,
     video_mode: row.video_mode ?? 'single',
     created_at: row.created_at,

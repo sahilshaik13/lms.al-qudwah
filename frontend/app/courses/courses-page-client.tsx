@@ -42,8 +42,9 @@ export function CoursesPageClient() {
   const closeCourse = useCallback(() => {
     const params = new URLSearchParams(searchParams.toString());
     params.delete('enroll');
+    params.delete('buy');
     const query = params.toString();
-    router.push(query ? `/courses?${query}` : '/courses', { scroll: false });
+    router.replace(query ? `/courses?${query}` : '/courses', { scroll: false });
   }, [router, searchParams]);
 
   const handleEnrolled = useCallback(

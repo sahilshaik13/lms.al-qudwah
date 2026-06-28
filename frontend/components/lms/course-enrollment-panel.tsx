@@ -50,6 +50,19 @@ export function CourseEnrollmentPanel({
   const [processing, setProcessing] = useState(false);
   const [checkout, setCheckout] = useState<CheckoutIntentResponse | null>(null);
   const autoBuyAttempted = useRef(false);
+  const [sheetOpen, setSheetOpen] = useState(open);
+
+  useEffect(() => {
+    setSheetOpen(open);
+  }, [open]);
+
+  const handleSheetOpenChange = useCallback(
+    (next: boolean) => {
+      setSheetOpen(next);
+      if (!next) onClose();
+    },
+    [onClose],
+  );
 
   const clearBuyParam = useCallback(() => {
     if (searchParams.get('buy') !== '1') return;
@@ -219,7 +232,7 @@ export function CourseEnrollmentPanel({
   };
 
   return (
-    <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
+    <Sheet open={sheetOpen} onOpenChange={handleSheetOpenChange}>
       <SheetContent
         side="right"
         className="!w-full !max-w-none border-surface-variant bg-background p-0 sm:!max-w-[min(96vw,80rem)] overflow-y-auto overflow-x-hidden"

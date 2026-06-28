@@ -516,6 +516,7 @@ export default function AdminCourseEditPage(_props: PageProps) {
               setCurriculumSaveErrors([]);
             }}
             courseId={course.id}
+            courseTitle={course.title}
             thumbnailFile={pendingThumbnailFile}
             thumbnailUrl={course.thumbnail_url}
             onThumbnailChange={handleThumbnailFileChange}

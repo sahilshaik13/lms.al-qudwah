@@ -18,7 +18,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import type { Course, Lesson, Section } from '@/lib/types';
 import { formatPriceDisplay, isFreePrice } from '@/lib/price';
-import { normalizeThumbnailUrl } from '@/lib/thumbnail-url';
+import { resolveCourseThumbnailUrl } from '@/lib/thumbnail-url';
 import { resolveCourseCategory } from '@/lib/course-categories';
 import { STITCH_CATEGORIES, STITCH_IMAGES } from '@/lib/stitch-assets';
 import { CourseReviewsPanel } from '@/components/lms/course-reviews-panel';
@@ -200,7 +200,7 @@ export function CourseEnrollmentView({
   const hasQuizzes = sections.some((s) => s.has_quiz);
   const category = resolveCourseCategory(course);
   const categoryAr = category ? categoryArabic(category.id) : null;
-  const thumbnailUrl = normalizeThumbnailUrl(course.thumbnail_url);
+  const thumbnailUrl = resolveCourseThumbnailUrl(course.title, course.thumbnail_url);
   const heroImage = thumbnailUrl || STITCH_IMAGES.enrollmentHero;
 
   const priceDisplay = isFreePrice(course.price)

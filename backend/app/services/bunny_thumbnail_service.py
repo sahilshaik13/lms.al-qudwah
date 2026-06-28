@@ -1,73 +1,57 @@
-"""Course thumbnails via Bunny Stream (not Supabase object storage)."""
+"""Course thumbnails via Supabase Storage (course-thumbnails/courses/)."""
 
 from __future__ import annotations
 
+import re
 from typing import Any, Optional
 from uuid import UUID
 
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.models.course import Lesson, Section
-from app.services.bunny_stream_service import (
-    create_direct_upload,
-    set_video_thumbnail,
-)
+from app.core.supabase import get_supabase_admin
+from app.models.course import Course, Lesson, Section
 from app.services.storage_service import validate_thumbnail_bytes
 
+COURSE_THUMBNAILS_BUCKET = "course-thumbnails"
+COURSES_PREFIX = "courses"
 
-def _first_lesson_video_id(db: Session, course_id: UUID) -> Optional[str]:
-    lesson = (
-        db.query(Lesson)
-        .join(Section, Lesson.section_id == Section.id)
-        .filter(Section.course_id == course_id, Lesson.video_asset_id.isnot(None))
-        .order_by(Section.order_index.asc(), Lesson.order_index.asc())
-        .first()
+_EXT_BY_CONTENT_TYPE = {
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+    "image/gif": "gif",
+}
+
+
+def title_to_thumbnail_basename(title: str) -> str:
+    base = re.sub(r"[^a-z0-9]+", "-", (title or "").lower()).strip("-") or "course"
+    return base
+
+
+def build_course_thumbnail_public_url(title: str, *, content_type: str = "image/png") -> str:
+    from app.core.config import settings
+
+    basename = title_to_thumbnail_basename(title)
+    ext = _EXT_BY_CONTENT_TYPE.get(content_type, "png")
+    path = f"{COURSES_PREFIX}/{basename}.{ext}"
+    base = settings.SUPABASE_URL.rstrip("/")
+    return f"{base}/storage/v1/object/public/{COURSE_THUMBNAILS_BUCKET}/{path}"
+
+
+def _upload_to_courses_folder(title: str, file_bytes: bytes, content_type: str) -> str:
+    validate_thumbnail_bytes(file_bytes, content_type)
+    basename = title_to_thumbnail_basename(title)
+    ext = _EXT_BY_CONTENT_TYPE.get(content_type, "png")
+    path = f"{COURSES_PREFIX}/{basename}.{ext}"
+
+    supabase = get_supabase_admin()
+    supabase.storage.from_(COURSE_THUMBNAILS_BUCKET).upload(
+        path,
+        file_bytes,
+        file_options={"content-type": content_type, "upsert": "true"},
     )
-    return lesson.video_asset_id if lesson else None
-
-
-def _first_draft_lesson_video_id(draft: dict[str, Any]) -> Optional[str]:
-    curriculum = draft.get("curriculum")
-    if not isinstance(curriculum, dict):
-        return None
-    modules = curriculum.get("modules")
-    if not isinstance(modules, list):
-        return None
-    for module in modules:
-        if not isinstance(module, dict):
-            continue
-        lessons = module.get("lessons")
-        if not isinstance(lessons, list):
-            continue
-        for lesson in lessons:
-            if not isinstance(lesson, dict):
-                continue
-            asset_id = lesson.get("video_asset_id")
-            if asset_id:
-                return str(asset_id)
-    return None
-
-
-def _resolve_thumbnail_video_id(
-    db: Optional[Session],
-    *,
-    course_id: Optional[UUID] = None,
-    draft: Optional[dict[str, Any]] = None,
-    draft_video_id: Optional[str] = None,
-) -> str:
-    if draft_video_id:
-        return draft_video_id
-    if draft:
-        asset_id = _first_draft_lesson_video_id(draft)
-        if asset_id:
-            return asset_id
-    if db and course_id:
-        asset_id = _first_lesson_video_id(db, course_id)
-        if asset_id:
-            return asset_id
-    session = create_direct_upload("Course thumbnail")
-    return session.video_id
+    return supabase.storage.from_(COURSE_THUMBNAILS_BUCKET).get_public_url(path)
 
 
 def upload_course_thumbnail(
@@ -77,9 +61,11 @@ def upload_course_thumbnail(
     content_type: str,
     filename: str | None = None,
 ) -> str:
-    validate_thumbnail_bytes(file_bytes, content_type, filename)
-    video_id = _resolve_thumbnail_video_id(db, course_id=course_id)
-    return set_video_thumbnail(video_id, file_bytes)
+    del filename
+    course = db.query(Course).filter(Course.id == course_id).first()
+    if not course:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course not found")
+    return _upload_to_courses_folder(course.title, file_bytes, content_type)
 
 
 def upload_draft_thumbnail(
@@ -89,36 +75,15 @@ def upload_draft_thumbnail(
     content_type: str,
     filename: str | None = None,
 ) -> tuple[str, str]:
-    """Return (thumbnail_url, thumbnail_video_id) for Redis draft persistence."""
-    del user_id
-    validate_thumbnail_bytes(file_bytes, content_type, filename)
-    draft_video_id = draft.get("thumbnailVideoId")
-    if isinstance(draft_video_id, str) and draft_video_id.strip():
-        draft_video_id = draft_video_id.strip()
-    else:
-        draft_video_id = None
-    video_id = _resolve_thumbnail_video_id(
-        None,
-        draft=draft,
-        draft_video_id=draft_video_id,
-    )
-    url = set_video_thumbnail(video_id, file_bytes)
-    if not url:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Thumbnail uploaded but URL could not be resolved.",
-        )
-    return url, video_id
+    """Return (thumbnail_url, thumbnail_video_id) — video id unused for Supabase storage."""
+    del user_id, filename
+    title = draft.get("title") if isinstance(draft.get("title"), str) else "course"
+    url = _upload_to_courses_folder(title, file_bytes, content_type)
+    return url, ""
 
 
 def get_course_fallback_thumbnail_url(db: Session, course_id: UUID) -> Optional[str]:
-    video_id = _first_lesson_video_id(db, course_id)
-    if not video_id:
+    course = db.query(Course).filter(Course.id == course_id).first()
+    if not course:
         return None
-    from app.services.bunny_stream_service import get_asset_details
-
-    try:
-        details = get_asset_details(video_id)
-        return details.thumbnail_url
-    except HTTPException:
-        return None
+    return build_course_thumbnail_public_url(course.title)

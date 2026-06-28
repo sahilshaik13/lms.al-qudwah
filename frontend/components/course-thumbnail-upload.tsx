@@ -4,10 +4,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ImagePlus, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
-import { normalizeThumbnailUrl } from '@/lib/thumbnail-url';
+import { normalizeThumbnailUrl, resolveCourseThumbnailUrl } from '@/lib/thumbnail-url';
 import { MAX_THUMBNAIL_MB, validateThumbnailFile } from '@/lib/thumbnail-validation';
 
 interface CourseThumbnailUploadProps {
+  courseTitle?: string;
   thumbnailUrl?: string | null;
   fallbackThumbnailUrl?: string | null;
   pendingFile: File | null;
@@ -18,6 +19,7 @@ interface CourseThumbnailUploadProps {
 }
 
 export function CourseThumbnailUpload({
+  courseTitle,
   thumbnailUrl,
   fallbackThumbnailUrl,
   pendingFile,
@@ -42,7 +44,9 @@ export function CourseThumbnailUpload({
 
   const displayUrl =
     pendingPreview ||
-    normalizeThumbnailUrl(thumbnailUrl) ||
+    (courseTitle
+      ? resolveCourseThumbnailUrl(courseTitle, thumbnailUrl)
+      : normalizeThumbnailUrl(thumbnailUrl)) ||
     normalizeThumbnailUrl(fallbackThumbnailUrl) ||
     null;
   const isFallback =

@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { proxyToBackend } from '@/lib/backend-proxy';
 
 export const dynamic = 'force-dynamic';
-export const runtime = 'edge';
+// export const runtime = 'edge'; // Edge runtime is not supported in Vercel Services
 
 type RouteContext = { params: Promise<{ path: string[] }> };
 

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { applyGatewayHeaders, runGatewayChecks } from '@/lib/api-gateway';
 
 const HOP_BY_HOP = new Set([
   'connection',
@@ -88,6 +89,10 @@ export async function proxyToBackend(
   request: NextRequest,
   pathSegments: string[],
 ): Promise<NextResponse> {
+  const gateway = runGatewayChecks(request, pathSegments);
+  if (gateway instanceof NextResponse) return gateway;
+
+  const { requestId, clientIp, rateLimit } = gateway;
   const path = pathSegments.map(encodeURIComponent).join('/');
   const url = new URL(`${getBackendOrigin()}/api/v1/${path}`);
   request.nextUrl.searchParams.forEach((value, key) => {
@@ -103,6 +108,10 @@ export async function proxyToBackend(
     headers.set(key, value);
   });
   headers.set('Accept-Encoding', 'identity');
+  headers.set('X-Request-Id', requestId);
+  if (!headers.has('X-Forwarded-For')) {
+    headers.set('X-Forwarded-For', clientIp);
+  }
 
   const init: RequestInit = {
     method: request.method,
@@ -132,5 +141,6 @@ export async function proxyToBackend(
   });
 
   appendSetCookies(backendRes, response);
+  applyGatewayHeaders(response, requestId, rateLimit);
   return response;
 }

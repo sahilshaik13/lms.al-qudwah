@@ -321,12 +321,19 @@ export interface AuthSessionResponse {
   user: UserResponse | null;
 }
 
+let authSessionPromise: Promise<AuthSessionResponse> | null = null;
+
 /** Always 200 — restores cookie sessions without 401 noise for guests. */
 export async function getAuthSession(): Promise<AuthSessionResponse> {
-  return apiFetch<AuthSessionResponse>("/auth/session", {
-    skipAuthRedirect: true,
-    suppressGlobalError: true,
-  });
+  if (!authSessionPromise) {
+    authSessionPromise = apiFetch<AuthSessionResponse>("/auth/session", {
+      skipAuthRedirect: true,
+      suppressGlobalError: true,
+    }).finally(() => {
+      authSessionPromise = null;
+    });
+  }
+  return authSessionPromise;
 }
 
 /** Resolve the signed-in user, silently refreshing when the access cookie expired. */

@@ -67,6 +67,8 @@ function convertUser(responseUser: UserResponse): User {
 }
 
 const LOGOUT_MIN_MS = 850;
+const AUTH_CHECK_TIMEOUT_MS = 2_500;
+const AUTH_MAX_ATTEMPTS = 2;
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -100,11 +102,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const bootstrap = async () => {
       setSessionValidated(false);
 
-      for (let attempt = 0; attempt < 3; attempt++) {
+      for (let attempt = 0; attempt < AUTH_MAX_ATTEMPTS; attempt++) {
         try {
           const userResponse = await Promise.race([
             resolveAuthUser(),
-            sleep(5000).then(() => {
+            sleep(AUTH_CHECK_TIMEOUT_MS).then(() => {
               throw new ApiError('Auth check timed out', undefined, true);
             }),
           ]);
@@ -120,9 +122,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           }
           break;
         } catch (error) {
-          if (attempt < 2) {
-            await sleep(500);
+          const retryable =
+            error instanceof ApiError &&
+            (error.isNetworkError || error.message === 'Auth check timed out');
+          if (retryable && attempt < AUTH_MAX_ATTEMPTS - 1) {
+            await sleep(250);
+            continue;
           }
+          clearStoredSession();
+          setUser(null);
+          break;
         }
       }
 

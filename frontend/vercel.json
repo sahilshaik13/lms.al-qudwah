@@ -3,6 +3,16 @@
   "framework": "nextjs",
   "installCommand": "npm ci --include=optional",
   "buildCommand": "npm run build",
+  "headers": [
+    {
+      "source": "/api/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "X-Frame-Options", "value": "DENY" },
+        { "key": "Cache-Control", "value": "no-store" }
+      ]
+    }
+  ],
   "crons": [
     {
       "path": "/api/cron/db-keepalive",

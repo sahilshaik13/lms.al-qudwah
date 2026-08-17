@@ -121,7 +121,11 @@ def health_check():
     except Exception:
         db_ok = False
 
-    bunny_ok = bool(settings.bunny_stream_enabled)
+    bunny_status = "disabled"
+    if settings.bunny_stream_enabled:
+        from app.services.bunny_stream_service import ping_bunny_stream
+
+        bunny_status = ping_bunny_stream()
     email_ok = bool((settings.RESEND_API_KEY or "").strip())
     stripe_ok = settings.stripe_enabled
 
@@ -131,7 +135,7 @@ def health_check():
         "rest_port": 8000,
         "db": "ok" if db_ok else "error",
         "redis": "ok" if redis_ok else ("disabled" if not settings.redis_enabled else "unavailable"),
-        "bunny": "ok" if bunny_ok else "disabled",
+        "bunny": bunny_status,
         "email": "ok" if email_ok else "disabled",
         "stripe": "ok" if stripe_ok else "disabled",
         "redis_cache": "connected" if redis_ok else ("disabled" if not settings.redis_enabled else "unavailable"),

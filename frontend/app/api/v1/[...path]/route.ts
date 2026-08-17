@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { proxyToBackend } from '@/lib/backend-proxy';
 
 export const dynamic = 'force-dynamic';
-export const runtime = 'nodejs';
+export const runtime = 'edge';
 
 type RouteContext = { params: Promise<{ path: string[] }> };
 

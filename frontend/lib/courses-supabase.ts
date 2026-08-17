@@ -14,9 +14,11 @@ import {
   readLocalCache,
   removeLocalCache,
   writeLocalCache,
+  type CacheEntry,
 } from './local-cache';
 
 const PUBLIC_CACHE_KEY = 'lms:public-courses';
+const PUBLIC_SESSION_CACHE_KEY = 'lms:public-courses:v1';
 const ADMIN_CACHE_PREFIX = 'lms:admin-courses:';
 
 type SupabaseCourseRow = {
@@ -57,16 +59,49 @@ function readCoursesCache(key: string) {
   return readLocalCache<Course[]>(key, DEFAULT_CACHE_TTL_MS);
 }
 
+function readPublicCoursesSessionCache(): CacheEntry<Course[]> | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = sessionStorage.getItem(PUBLIC_SESSION_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CacheEntry<Course[]>;
+    if (!parsed?.data || !Array.isArray(parsed.data) || typeof parsed.cachedAt !== 'number') {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writePublicCoursesSessionCache(data: Course[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    sessionStorage.setItem(
+      PUBLIC_SESSION_CACHE_KEY,
+      JSON.stringify({ data, cachedAt: Date.now() } satisfies CacheEntry<Course[]>)
+    );
+  } catch {
+    // Quota or private mode — memory cache still applies for in-tab navigation.
+  }
+}
+
 export function readPublicCoursesCache(): Course[] | null {
   return readCoursesCache(PUBLIC_CACHE_KEY)?.data ?? null;
 }
 
 export function readPublicCoursesCacheEntry() {
-  return readCoursesCache(PUBLIC_CACHE_KEY);
+  const memory = readCoursesCache(PUBLIC_CACHE_KEY);
+  if (memory) return memory;
+  const session = readPublicCoursesSessionCache();
+  if (!session) return null;
+  const stale = Date.now() - session.cachedAt > DEFAULT_CACHE_TTL_MS;
+  return { data: session.data, stale };
 }
 
 export function writePublicCoursesCache(data: Course[]): void {
   writeLocalCache(PUBLIC_CACHE_KEY, data);
+  writePublicCoursesSessionCache(data);
 }
 
 export function readAdminCoursesCache(instructorId: string): Course[] | null {
@@ -87,6 +122,13 @@ export function invalidateAdminCoursesCache(instructorId: string): void {
 
 export function invalidatePublicCoursesCache(): void {
   removeLocalCache(PUBLIC_CACHE_KEY);
+  if (typeof window !== 'undefined') {
+    try {
+      sessionStorage.removeItem(PUBLIC_SESSION_CACHE_KEY);
+    } catch {
+      // ignore
+    }
+  }
 }
 
 export async function fetchPublicCoursesFromSupabase(

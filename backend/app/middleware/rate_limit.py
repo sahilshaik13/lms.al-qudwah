@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 from typing import Callable
 
+from app.services.rate_limit_models import RateLimitResult
 from app.services.rate_limit_service import (
-    RateLimitResult,
     client_ip_from_headers,
     resolve_rate_limit,
 )

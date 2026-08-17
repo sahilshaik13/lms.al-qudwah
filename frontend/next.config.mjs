@@ -51,14 +51,6 @@ const nextConfig = {
       },
     ]
   },
-  async rewrites() {
-    return [
-      {
-        source: '/health',
-        destination: `${backendUrl}/health`,
-      },
-    ]
-  },
 }
 
 const sentryEnabled = Boolean(process.env.NEXT_PUBLIC_SENTRY_DSN)

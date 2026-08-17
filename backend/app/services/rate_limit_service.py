@@ -25,7 +25,7 @@ WEBHOOK_PATH_RE = re.compile(
 def _is_rate_limit_exempt(path: str) -> bool:
     if path in settings.rate_limit_exempt_paths:
         return True
-    return any(path.startswith(prefix) for prefix in settings.rate_limit_exempt_prefixes)
+    return False
 
 
 def _tier_for_request(path: str, method: str) -> Optional[RateLimitTier]:

@@ -40,6 +40,22 @@ class Settings(BaseSettings):
     BUNNY_STREAM_TOKEN_KEY: Optional[str] = None
     BUNNY_STREAM_TOKEN_EXPIRY_SECONDS: int = 14400
 
+    @field_validator(
+        "BUNNY_STREAM_LIBRARY_ID",
+        "BUNNY_STREAM_API_KEY",
+        "BUNNY_STREAM_CDN_HOSTNAME",
+        "BUNNY_STREAM_WEBHOOK_SECRET",
+        "BUNNY_STREAM_TOKEN_KEY",
+        mode="before",
+    )
+    @classmethod
+    def strip_bunny_env(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return value
+        if not isinstance(value, str):
+            value = str(value)
+        return value.strip().strip("'").strip('"')
+
     @field_validator("BUNNY_STREAM_TOKEN_EXPIRY_SECONDS")
     @classmethod
     def cap_bunny_token_expiry(cls, value: int) -> int:
@@ -89,9 +105,9 @@ class Settings(BaseSettings):
     @property
     def bunny_stream_enabled(self) -> bool:
         return bool(
-            self.BUNNY_STREAM_LIBRARY_ID
-            and self.BUNNY_STREAM_API_KEY
-            and self.BUNNY_STREAM_CDN_HOSTNAME
+            (self.BUNNY_STREAM_LIBRARY_ID or "").strip()
+            and (self.BUNNY_STREAM_API_KEY or "").strip()
+            and (self.BUNNY_STREAM_CDN_HOSTNAME or "").strip()
         )
 
     @property

@@ -98,17 +98,68 @@ class BunnyVideoStatistics:
     average_watch_time: int = 0
 
 
+def _bunny_library_id() -> str:
+    return (settings.BUNNY_STREAM_LIBRARY_ID or "").strip()
+
+
+def _bunny_api_key() -> str:
+    return (settings.BUNNY_STREAM_API_KEY or "").strip()
+
+
 def _require_bunny() -> None:
     if settings.bunny_stream_enabled:
         return
     raise HTTPException(
-        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        detail="Video hosting is not configured on the server.",
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail=(
+            "Video hosting is not configured. Set BUNNY_STREAM_LIBRARY_ID, "
+            "BUNNY_STREAM_API_KEY, and BUNNY_STREAM_CDN_HOSTNAME on the backend."
+        ),
     )
 
 
 def _api_url(path: str) -> str:
     return f"{API_BASE}{path}"
+
+
+def _parse_bunny_error(raw: str) -> str:
+    text = (raw or "").strip()
+    if not text:
+        return "Unknown video service error."
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        return text
+    if isinstance(data, dict):
+        message = data.get("Message") or data.get("message")
+        if message:
+            return str(message)
+    return text
+
+
+def _raise_bunny_http_error(exc: HTTPError) -> None:
+    raw = exc.read().decode("utf-8", errors="ignore")
+    detail = _parse_bunny_error(raw)
+    
+    if exc.code in (401, 403) or "401" in raw or "denied" in detail.lower():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "Bunny Stream authentication failed. Use the library-specific API key from "
+                "Stream → Your Library → API (AccessKey header), not your main Bunny account key."
+            ),
+        ) from exc
+        
+    if exc.code == 404 or "not found" in detail.lower():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Video not found. It may have been deleted or the upload did not finish.",
+        ) from exc
+        
+    raise HTTPException(
+        status_code=status.HTTP_502_BAD_GATEWAY,
+        detail=f"Video service error: {detail or exc.reason}",
+    ) from exc
 
 
 def _bunny_request(
@@ -121,7 +172,7 @@ def _bunny_request(
     if payload is not None:
         body = json.dumps(payload).encode("utf-8")
     req = Request(_api_url(path), method=method, data=body)
-    req.add_header("AccessKey", settings.BUNNY_STREAM_API_KEY or "")
+    req.add_header("AccessKey", _bunny_api_key())
     req.add_header("Accept", "application/json")
     if body is not None:
         req.add_header("Content-Type", "application/json")
@@ -129,16 +180,7 @@ def _bunny_request(
         with urlopen(req, timeout=30) as response:
             data = json.loads(response.read().decode("utf-8"))
     except HTTPError as exc:
-        detail = exc.read().decode("utf-8", errors="ignore")
-        if exc.code == 404 or "not found" in (detail or "").lower():
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Video not found. It may have been deleted or the upload did not finish.",
-            ) from exc
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Video service error: {detail or exc.reason}",
-        ) from exc
+        _raise_bunny_http_error(exc)
     except URLError as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
@@ -217,8 +259,8 @@ def caption_tracks_for_video(
 
 
 def _tus_signature(video_id: str, expiration_time: int) -> str:
-    library_id = settings.BUNNY_STREAM_LIBRARY_ID or ""
-    api_key = settings.BUNNY_STREAM_API_KEY or ""
+    library_id = _bunny_library_id()
+    api_key = _bunny_api_key()
     source = f"{library_id}{api_key}{expiration_time}{video_id}"
     return hashlib.sha256(source.encode("utf-8")).hexdigest()
 
@@ -284,7 +326,7 @@ def get_video(video_id: str, *, bypass_cache: bool = False) -> dict[str, Any]:
         cached = _cache_get(cache_key)
         if cached is not None:
             return cached
-    library_id = settings.BUNNY_STREAM_LIBRARY_ID or ""
+    library_id = _bunny_library_id()
     data = _bunny_request(f"/library/{library_id}/videos/{video_id}")
     _cache_set(cache_key, data, settings.REDIS_CACHE_TTL_LESSON_SECONDS)
     return data
@@ -309,7 +351,7 @@ def update_video(
         payload["thumbnailTime"] = thumbnail_time_ms
     if not payload:
         return get_video(video_id)
-    library_id = settings.BUNNY_STREAM_LIBRARY_ID or ""
+    library_id = _bunny_library_id()
     result = _bunny_request(
         f"/library/{library_id}/videos/{video_id}",
         method="POST",
@@ -401,20 +443,16 @@ def moments_to_bunny(
 
 def set_video_thumbnail(video_id: str, file_bytes: bytes) -> str:
     _require_bunny()
-    library_id = settings.BUNNY_STREAM_LIBRARY_ID or ""
+    library_id = _bunny_library_id()
     path = f"/library/{library_id}/videos/{video_id}/thumbnail"
     req = Request(_api_url(path), method="POST", data=file_bytes)
-    req.add_header("AccessKey", settings.BUNNY_STREAM_API_KEY or "")
+    req.add_header("AccessKey", _bunny_api_key())
     req.add_header("Content-Type", "application/octet-stream")
     try:
         with urlopen(req, timeout=60) as response:
             response.read()
     except HTTPError as exc:
-        detail = exc.read().decode("utf-8", errors="ignore")
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Thumbnail upload failed: {detail or exc.reason}",
-        ) from exc
+        _raise_bunny_http_error(exc)
     except URLError as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
@@ -436,7 +474,7 @@ def get_video_statistics(video_id: str) -> BunnyVideoStatistics:
             average_watch_time=cached.get("average_watch_time", 0),
         )
 
-    library_id = settings.BUNNY_STREAM_LIBRARY_ID or ""
+    library_id = _bunny_library_id()
     result = _bunny_request(f"/library/{library_id}/statistics?videoGuid={video_id}")
     if isinstance(result, list) and result:
         row = result[0] if isinstance(result[0], dict) else {}
@@ -465,7 +503,7 @@ def get_video_statistics(video_id: str) -> BunnyVideoStatistics:
 
 def create_direct_upload(title: str, max_duration_seconds: int = 21600) -> BunnyDirectUpload:
     del max_duration_seconds  # Bunny enforces limits in the library settings.
-    library_id = settings.BUNNY_STREAM_LIBRARY_ID or ""
+    library_id = _bunny_library_id()
     video_title = (title or "").strip() or "Untitled video"
     result = _bunny_request(
         f"/library/{library_id}/videos",
@@ -557,20 +595,42 @@ def sync_lesson_moments(
 def sync_lesson_captions(video_id: str, srclang: str, content: bytes, filename: str) -> None:
     """Upload VTT/SRT caption track to Bunny Stream."""
     _require_bunny()
-    library_id = settings.BUNNY_STREAM_LIBRARY_ID or ""
+    library_id = _bunny_library_id()
     path = f"/library/{library_id}/videos/{video_id}/captions/{srclang}"
     req = Request(_api_url(path), method="PUT", data=content)
-    req.add_header("AccessKey", settings.BUNNY_STREAM_API_KEY or "")
+    req.add_header("AccessKey", _bunny_api_key())
     req.add_header("Content-Type", "text/vtt")
     try:
         with urlopen(req, timeout=60) as response:
             response.read()
     except HTTPError as exc:
-        detail = exc.read().decode("utf-8", errors="ignore")
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Caption upload failed: {detail or exc.reason}",
-        ) from exc
+        _raise_bunny_http_error(exc)
+
+
+def ping_bunny_stream() -> str:
+    """Lightweight Bunny Stream auth probe for health checks."""
+    if not settings.bunny_stream_enabled:
+        return "disabled"
+    library_id = _bunny_library_id()
+    api_key = _bunny_api_key()
+    if not library_id or not api_key:
+        return "misconfigured"
+    req = Request(
+        _api_url(f"/library/{library_id}/videos?page=1&itemsPerPage=1"),
+        method="GET",
+    )
+    req.add_header("AccessKey", api_key)
+    req.add_header("Accept", "application/json")
+    try:
+        with urlopen(req, timeout=10) as response:
+            response.read()
+        return "ok"
+    except HTTPError as exc:
+        if exc.code == 401:
+            return "auth_failed"
+        return "error"
+    except URLError:
+        return "error"
 
 
 def verify_bunny_webhook_signature(

@@ -428,6 +428,40 @@ def unpublish_course(db: Session, course_id: UUID, instructor_id: UUID) -> Cours
     )
 
 
+def update_lesson_for_admin(
+    db: Session, lesson_id: UUID, lesson_update: LessonUpdate
+) -> Lesson:
+    """Platform admin may update any lesson (not limited to instructor_id)."""
+    lesson = db.query(Lesson).filter(Lesson.id == lesson_id).first()
+    if not lesson:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lesson not found")
+
+    section = db.query(Section).filter(Section.id == lesson.section_id).first()
+    course = db.query(Course).filter(Course.id == section.course_id).first() if section else None
+
+    update_data = lesson_update.model_dump(exclude_unset=True)
+    if "video_asset_id" in update_data and update_data["video_asset_id"]:
+        lesson.video_provider = "bunny"
+        lesson.video_asset_id = update_data["video_asset_id"]
+        lesson.video_status = update_data.get("video_status") or lesson.video_status or "uploaded"
+        lesson.video_duration_seconds = update_data.get("video_duration_seconds")
+        lesson.video_max_height = update_data.get("video_max_height")
+
+    for field, value in update_data.items():
+        if field == "video_asset_id":
+            continue
+        setattr(lesson, field, value)
+
+    if "title" in update_data:
+        _maybe_sync_lesson_video_title(lesson)
+
+    db.commit()
+    db.refresh(lesson)
+    if course:
+        _bust_course_cache(course)
+    return lesson
+
+
 def update_lesson(
     db: Session, lesson_id: UUID, lesson_update: LessonUpdate, instructor_id: UUID
 ) -> Lesson:

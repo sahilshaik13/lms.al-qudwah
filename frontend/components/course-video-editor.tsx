@@ -541,8 +541,9 @@ function LessonVideoRow({
 
   const status = lesson.video_status ?? 'pending_upload';
   const progress = lesson.upload_progress ?? 0;
+  const isFileTransferring = status === 'preparing' || status === 'uploading';
   const timelineLocked =
-    disabled || status === 'preparing' || status === 'uploading';
+    disabled || isFileTransferring;
   const showPipeline = Boolean(
     lesson.upload_filename ||
       lesson.video_asset_id ||
@@ -804,11 +805,12 @@ function LessonVideoRow({
             className="form-input-dark w-full"
             placeholder="e.g. Introduction to Tajweed"
             value={lesson.title}
-            disabled={disabled || isUploading}
+            disabled={disabled || isFileTransferring}
             onChange={(e) => onUpdate({ title: e.target.value })}
           />
           <p className="text-xs text-muted-foreground">
-            Shown to students in the course sidebar — not the course or module title.
+            Shown to students in the course sidebar. You can rename this anytime — even while the
+            video is processing.
           </p>
         </div>
       )}
@@ -963,7 +965,7 @@ function LessonVideoRow({
           courseId={courseId}
           lessonId={lesson.id}
           lessonTitle={lesson.title}
-          disabled={disabled || isUploading}
+          disabled={disabled || isFileTransferring}
           onNotesDirty={() => onLessonNotesDirty?.(lesson.id!)}
           onNotesSaved={() => onLessonNotesSaved?.(lesson.id!)}
           onResourcesDirty={() => onLessonResourcesDirty?.(lesson.id!)}
@@ -981,7 +983,7 @@ function LessonVideoRow({
             value={lesson.description ?? ''}
             onChange={(e) => onUpdate({ description: e.target.value })}
             rows={2}
-            disabled={disabled || isUploadActive(status)}
+            disabled={disabled || isFileTransferring}
           />
         </div>
       )}

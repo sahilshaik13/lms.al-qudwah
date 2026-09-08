@@ -105,6 +105,8 @@ from app.services.course_service import (
 
     update_lesson,
 
+    update_lesson_for_admin,
+
     delete_lesson,
     attach_lesson_video_asset,
 
@@ -1050,7 +1052,7 @@ def update_lesson_endpoint(
 
     _require_admin(current_user)
 
-    return update_lesson(db, lesson_id, payload, current_user.id)
+    return update_lesson_for_admin(db, lesson_id, payload)
 
 
 

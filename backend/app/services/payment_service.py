@@ -127,6 +127,8 @@ def create_checkout_intent(
             Payment(
                 student_id=student_id,
                 course_id=course_id,
+                instructor_id=course.instructor_id,
+                course_title_snapshot=course.title,
                 stripe_payment_intent_id=intent.id,
                 amount=quote.final_price,
                 currency=CURRENCY,
@@ -223,11 +225,15 @@ def fulfill_paid_enrollment(
     if payment:
         payment.status = PaymentStatus.COMPLETED.value
         payment.amount = paid_amount
+        payment.instructor_id = course.instructor_id
+        payment.course_title_snapshot = course.title
     else:
         db.add(
             Payment(
                 student_id=student_id,
                 course_id=course_id,
+                instructor_id=course.instructor_id,
+                course_title_snapshot=course.title,
                 stripe_payment_intent_id=payment_intent_id,
                 amount=paid_amount,
                 currency=intent.currency or CURRENCY,

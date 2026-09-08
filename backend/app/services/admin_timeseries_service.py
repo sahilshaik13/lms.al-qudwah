@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from typing import Any, Iterable, Optional
 from uuid import UUID
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.models.course import Course, Lesson, Section
@@ -155,63 +155,73 @@ def _build_timeseries(
     course_ids: list[UUID],
     lesson_ids: Optional[list[UUID]] = None,
     course_id_for_watch: Optional[UUID] = None,
+    revenue_instructor_id: Optional[UUID] = None,
 ) -> TimeseriesResponse:
     period_defs = build_period_keys(period)
     period_keys = [k for k, _ in period_defs]
 
-    if not course_ids:
+    if not course_ids and not revenue_instructor_id:
         empty = TimeseriesPoint(period="total", label="Total")
         points = [TimeseriesPoint(period=k, label=label) for k, label in period_defs]
         return TimeseriesResponse(period=period, points=points, totals=empty)
 
-    enroll_rows = (
-        db.query(Enrollment.enrollment_date)
-        .filter(Enrollment.course_id.in_(course_ids))
-        .all()
-    )
+    enroll_rows = []
+    if course_ids:
+        enroll_rows = (
+            db.query(Enrollment.enrollment_date)
+            .filter(Enrollment.course_id.in_(course_ids))
+            .all()
+        )
     enroll_buckets = _bucket_rows_by_period(
         ((r[0], 1) for r in enroll_rows if r[0]),
         period,
         lambda _: 1,
     )
 
-    payment_rows = (
-        db.query(Payment.payment_date, Payment.amount)
-        .filter(
-            Payment.course_id.in_(course_ids),
-            Payment.status == "completed",
-        )
-        .all()
+    payment_query = db.query(Payment.payment_date, Payment.amount).filter(
+        Payment.status == "completed",
     )
+    if revenue_instructor_id:
+        payment_query = payment_query.filter(Payment.instructor_id == revenue_instructor_id)
+    elif course_ids:
+        payment_query = payment_query.filter(
+            or_(
+                Payment.course_id.in_(course_ids),
+                Payment.deleted_course_id.in_(course_ids),
+            )
+        )
+    payment_rows = payment_query.all()
     revenue_buckets = _bucket_rows_by_period(
         ((r[0], r[1]) for r in payment_rows if r[0]),
         period,
         lambda amount: float(amount or 0),
     )
 
-    completion_query = (
-        db.query(Progress.completed_at)
-        .join(Enrollment, Progress.enrollment_id == Enrollment.id)
-        .filter(
-            Enrollment.course_id.in_(course_ids),
-            Progress.is_completed.is_(True),
-            Progress.completed_at.isnot(None),
+    completion_buckets: dict[str, int] = {k: 0 for k in period_keys}
+    if course_ids:
+        completion_query = (
+            db.query(Progress.completed_at)
+            .join(Enrollment, Progress.enrollment_id == Enrollment.id)
+            .filter(
+                Enrollment.course_id.in_(course_ids),
+                Progress.is_completed.is_(True),
+                Progress.completed_at.isnot(None),
+            )
         )
-    )
-    if lesson_ids:
-        completion_query = completion_query.filter(Progress.lesson_id.in_(lesson_ids))
-    completion_buckets = _bucket_rows_by_period(
-        ((r[0], 1) for r in completion_query.all() if r[0]),
-        period,
-        lambda _: 1,
-    )
+        if lesson_ids:
+            completion_query = completion_query.filter(Progress.lesson_id.in_(lesson_ids))
+        completion_buckets = _bucket_rows_by_period(
+            ((r[0], 1) for r in completion_query.all() if r[0]),
+            period,
+            lambda _: 1,
+        )
 
     watch_buckets: dict[str, dict[str, int]] = {
         k: {"watch_seconds": 0, "unique_viewers": 0} for k in period_keys
     }
     if lesson_ids and course_id_for_watch:
         watch_buckets = _merge_watch_daily(db, lesson_ids, period, period_keys)
-    else:
+    elif course_ids:
         for cid in course_ids:
             lids = _course_lesson_ids(db, cid)
             merged = _merge_watch_daily(db, lids, period, period_keys)
@@ -247,7 +257,7 @@ def get_overall_timeseries(
     db: Session, instructor_id: UUID, period: AnalyticsPeriod
 ) -> TimeseriesResponse:
     course_ids = _instructor_course_ids(db, instructor_id)
-    return _build_timeseries(db, period, course_ids)
+    return _build_timeseries(db, period, course_ids, revenue_instructor_id=instructor_id)
 
 
 def get_course_timeseries(

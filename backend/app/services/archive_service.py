@@ -8,9 +8,13 @@ from typing import Any, Dict, List, Optional
 from uuid import UUID
 
 from fastapi import HTTPException, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
+from app.models.certificate import Certificate
 from app.models.course import Course, Lesson, Section
+from app.models.course_announcement import CourseAnnouncement
+from app.models.course_review import CourseReview
 from app.models.enrollment import Enrollment
 from app.models.learning_activity import LearningActivity
 from app.models.payment import Payment
@@ -128,7 +132,7 @@ def build_course_snapshot(db: Session, course: Course) -> Dict[str, Any]:
                 "student_id": str(p.student_id),
                 "amount": _iso(p.amount),
                 "status": p.status,
-                "created_at": _iso(p.created_at),
+                "payment_date": _iso(p.payment_date),
             }
             for p in payments
         ],
@@ -192,7 +196,7 @@ def build_student_snapshot(db: Session, student: User) -> Dict[str, Any]:
                 "course_id": str(p.course_id),
                 "amount": _iso(p.amount),
                 "status": p.status,
-                "created_at": _iso(p.created_at),
+                "payment_date": _iso(p.payment_date),
             }
             for p in payments
         ],
@@ -237,6 +241,80 @@ def _create_archive(
     return record
 
 
+def _detach_course_payments(db: Session, course: Course) -> int:
+    """Keep payment rows for accounting; unlink them from the deleted course."""
+    payments = db.query(Payment).filter(Payment.course_id == course.id).all()
+    for payment in payments:
+        payment.deleted_course_id = course.id
+        payment.course_title_snapshot = course.title
+        payment.instructor_id = course.instructor_id
+        payment.course_id = None
+    return len(payments)
+
+
+def get_course_delete_impact(
+    db: Session, course_id: UUID, instructor_id: UUID
+) -> Dict[str, Any]:
+    """Summarize related records that will be removed with a course."""
+    course = (
+        db.query(Course)
+        .options(joinedload(Course.sections).joinedload(Section.lessons))
+        .filter(Course.id == course_id)
+        .first()
+    )
+    if not course:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course not found")
+    if course.instructor_id != instructor_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
+
+    payments = db.query(Payment).filter(Payment.course_id == course_id).all()
+    revenue = sum(float(p.amount or 0) for p in payments if p.status == "completed")
+    enrolled_students = (
+        db.query(func.count(func.distinct(Enrollment.student_id)))
+        .filter(Enrollment.course_id == course_id)
+        .scalar()
+        or 0
+    )
+
+    return {
+        "course_id": str(course.id),
+        "course_title": course.title,
+        "enrollments": db.query(Enrollment).filter(Enrollment.course_id == course_id).count(),
+        "enrolled_students": int(enrolled_students),
+        "payments": len(payments),
+        "revenue": revenue,
+        "payments_preserved": len(payments),
+        "revenue_preserved": revenue,
+        "payments_deleted": 0,
+        "lessons": sum(len(s.lessons or []) for s in course.sections or []),
+        "modules": len(course.sections or []),
+        "reviews": db.query(CourseReview).filter(CourseReview.course_id == course_id).count(),
+        "announcements": db.query(CourseAnnouncement)
+        .filter(CourseAnnouncement.course_id == course_id)
+        .count(),
+        "certificates": db.query(Certificate).filter(Certificate.course_id == course_id).count(),
+    }
+
+
+def hard_delete_course(db: Session, course_id: UUID, instructor_id: UUID) -> Dict[str, Any]:
+    """Permanently delete a course and all related LMS data (no archive)."""
+    impact = get_course_delete_impact(db, course_id, instructor_id)
+    course = db.query(Course).filter(Course.id == course_id).first()
+    if not course:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course not found")
+
+    _detach_course_payments(db, course)
+    db.query(CourseReview).filter(CourseReview.course_id == course_id).delete(
+        synchronize_session=False
+    )
+    db.query(Certificate).filter(Certificate.course_id == course_id).delete(
+        synchronize_session=False
+    )
+    db.delete(course)
+    db.commit()
+    return impact
+
+
 def archive_and_delete_course(
     db: Session, course_id: UUID, instructor_id: UUID, deleted_by: UUID
 ) -> None:
@@ -257,6 +335,7 @@ def archive_and_delete_course(
         stats=totals,
         deleted_by=deleted_by,
     )
+    _detach_course_payments(db, course)
     db.delete(course)
     db.commit()
 

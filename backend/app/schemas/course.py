@@ -337,3 +337,20 @@ class StreamAssetStatusResponse(BaseModel):
 
 class AttachLessonVideoRequest(BaseModel):
     asset_id: str
+
+
+class CourseDeleteImpact(BaseModel):
+    course_id: UUID
+    course_title: str
+    enrollments: int
+    enrolled_students: int
+    payments: int
+    revenue: float
+    payments_preserved: int
+    revenue_preserved: float
+    payments_deleted: int = 0
+    lessons: int
+    modules: int
+    reviews: int
+    announcements: int
+    certificates: int

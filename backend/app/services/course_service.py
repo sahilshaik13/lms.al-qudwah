@@ -413,13 +413,13 @@ def set_course_thumbnail_for_admin(
 
 def delete_course(
     db: Session, course_id: UUID, instructor_id: UUID, deleted_by: UUID
-) -> None:
-    from app.services.archive_service import archive_and_delete_course
+) -> dict:
+    from app.services.archive_service import hard_delete_course
 
     course = get_course(db, course_id)
     if course and course.instructor_id == instructor_id:
         _bust_course_cache(course)
-    archive_and_delete_course(db, course_id, instructor_id, deleted_by)
+    return hard_delete_course(db, course_id, instructor_id)
 
 
 def unpublish_course(db: Session, course_id: UUID, instructor_id: UUID) -> Course:

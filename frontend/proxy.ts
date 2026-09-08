@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { refreshSupabaseSession } from '@/lib/supabase/proxy-session';
+import { getLmsGlobalConfig } from '@/lib/lms-global-config';
 
 const ACCESS_TOKEN_COOKIE = 'access_token';
 const USER_ROLE_COOKIE = 'user_role';
@@ -7,6 +8,7 @@ const USER_ROLE_COOKIE = 'user_role';
 const PROTECTED_PREFIXES = ['/dashboard', '/settings'];
 const ADMIN_PREFIX = '/admin';
 const NOINDEX_PATHS = ['/admin', '/dashboard', '/settings', '/student'];
+const MAINTENANCE_EXEMPT_PREFIXES = ['/maintenance', '/api/', '/auth/', '/health'];
 
 const BLOCKED_BOTS =
   /GPTBot|ChatGPT-User|Google-Extended|CCBot|anthropic-ai|Claude-Web|Bytespider|cohere-ai|Diffbot|PerplexityBot|Amazonbot|FacebookBot|Meta-ExternalAgent|Omgilibot|YouBot|AhrefsBot|SemrushBot|MJ12bot|DotBot|BLEXBot|DataForSeoBot|PetalBot/i;
@@ -53,6 +55,20 @@ export async function proxy(request: NextRequest) {
       status: 403,
       headers: { 'X-Robots-Tag': 'noindex, nofollow' },
     });
+  }
+
+  const maintenanceExempt = MAINTENANCE_EXEMPT_PREFIXES.some((prefix) =>
+    pathname.startsWith(prefix)
+  );
+  if (!maintenanceExempt) {
+    const runtimeConfig = await getLmsGlobalConfig();
+    if (runtimeConfig.maintenance.enabled) {
+      const role = request.cookies.get(USER_ROLE_COOKIE)?.value;
+      const isAdmin = runtimeConfig.maintenance.allow_admin && role === 'admin';
+      if (!isAdmin && pathname !== '/maintenance') {
+        return NextResponse.redirect(new URL('/maintenance', request.url));
+      }
+    }
   }
 
   // OAuth callback must keep PKCE verifier cookies untouched until exchange completes.

@@ -85,6 +85,8 @@ class Settings(BaseSettings):
     RATE_LIMIT_AUTH_REQUESTS: int = 15
     RATE_LIMIT_WEBHOOK_REQUESTS: int = 500
     RATE_LIMIT_EXEMPT_PATHS: str = "/health,/docs,/redoc,/openapi.json"
+    # When Redis is unavailable, enforce limits in-process instead of failing open.
+    RATE_LIMIT_MEMORY_FALLBACK: bool = True
 
     @property
     def redis_enabled(self) -> bool:
@@ -101,6 +103,15 @@ class Settings(BaseSettings):
             for p in self.RATE_LIMIT_EXEMPT_PATHS.split(",")
             if p.strip()
         )
+
+    def memory_rate_limit_for(self, tier_name: str) -> int:
+        limits = {
+            "read": self.RATE_LIMIT_READ_REQUESTS,
+            "write": self.RATE_LIMIT_WRITE_REQUESTS,
+            "auth": self.RATE_LIMIT_AUTH_REQUESTS,
+            "webhook": self.RATE_LIMIT_WEBHOOK_REQUESTS,
+        }
+        return limits.get(tier_name, self.RATE_LIMIT_READ_REQUESTS)
 
     @property
     def bunny_stream_enabled(self) -> bool:

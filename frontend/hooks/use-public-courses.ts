@@ -9,11 +9,12 @@ import {
   subscribeToCatalogBroadcast,
   subscribeToPublicCourses,
 } from '@/lib/courses-supabase';
+import { syncCatalogCacheVersion } from '@/lib/runtime-config-client';
 import { useSupabaseRealtimeToken } from '@/hooks/use-supabase-realtime-token';
 import { formatApiError } from '@/lib/format-api-error';
 import { isSupabaseConfigured } from '@/lib/supabase-browser';
 
-const CATALOG_POLL_MS = 30_000;
+const DEFAULT_CATALOG_POLL_MS = 30_000;
 
 export function usePublicCourses() {
   const realtimeToken = useSupabaseRealtimeToken();
@@ -52,6 +53,25 @@ export function usePublicCourses() {
   }, [realtimeToken]);
 
   useEffect(() => {
+    let pollTimer: ReturnType<typeof window.setInterval> | null = null;
+    let cancelled = false;
+
+    const startPoll = (ms: number) => {
+      if (pollTimer) window.clearInterval(pollTimer);
+      pollTimer = window.setInterval(() => {
+        if (document.visibilityState === 'visible') {
+          void refresh({ silent: true });
+        }
+      }, ms);
+    };
+
+    void syncCatalogCacheVersion(invalidatePublicCoursesCache).then((config) => {
+      if (!cancelled) {
+        startPoll(Math.max(10, config.catalog_poll_seconds) * 1000);
+      }
+    });
+    startPoll(DEFAULT_CATALOG_POLL_MS);
+
     const cached = readPublicCoursesCacheEntry();
     if (cached) {
       setCourses(cached.data);
@@ -63,7 +83,12 @@ export function usePublicCourses() {
 
     void refresh({ silent: Boolean(cached) });
 
-    if (!isSupabaseConfigured()) return;
+    if (!isSupabaseConfigured()) {
+      return () => {
+        cancelled = true;
+        if (pollTimer) window.clearInterval(pollTimer);
+      };
+    }
 
     const onRealtimeChange = () => {
       void refresh({ silent: true });
@@ -77,17 +102,12 @@ export function usePublicCourses() {
     };
     window.addEventListener('focus', onFocus);
 
-    const pollTimer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        void refresh({ silent: true });
-      }
-    }, CATALOG_POLL_MS);
-
     return () => {
+      cancelled = true;
       postgresChannel?.unsubscribe();
       broadcastChannel?.unsubscribe();
       window.removeEventListener('focus', onFocus);
-      window.clearInterval(pollTimer);
+      if (pollTimer) window.clearInterval(pollTimer);
     };
   }, [refresh, realtimeToken]);
 

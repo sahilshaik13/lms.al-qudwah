@@ -83,3 +83,6 @@ temp/
 
 # Accidental local git config in repo root
 .gitconfig
+key.txt
+.vercel
+.env*

@@ -45,6 +45,23 @@ export interface Course {
   available_coupons?: AvailableCouponOffer[];
 }
 
+export interface CourseDeleteImpact {
+  course_id: string;
+  course_title: string;
+  enrollments: number;
+  enrolled_students: number;
+  payments: number;
+  revenue: number;
+  payments_preserved: number;
+  revenue_preserved: number;
+  payments_deleted: number;
+  lessons: number;
+  modules: number;
+  reviews: number;
+  announcements: number;
+  certificates: number;
+}
+
 export interface Section {
   id: string;
   course_id: string;

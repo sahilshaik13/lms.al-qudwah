@@ -57,6 +57,7 @@ from app.schemas.course import (
     StreamUploadSessionResponse,
     StreamAssetStatusResponse,
     AttachLessonVideoRequest,
+    CourseDeleteImpact,
 
 )
 
@@ -928,21 +929,26 @@ async def upload_course_thumbnail_endpoint(
 
 
 
-@router.delete("/admin/{course_id}", status_code=status.HTTP_204_NO_CONTENT)
-
-def delete_course_endpoint(
-
+@router.get("/admin/{course_id}/delete-impact", response_model=CourseDeleteImpact)
+def get_course_delete_impact_endpoint(
     course_id: UUID,
-
     db: Session = Depends(get_db),
-
     current_user: User = Depends(get_current_active_user),
-
 ):
-
     _require_admin(current_user)
+    from app.services.archive_service import get_course_delete_impact
 
-    delete_course(db, course_id, current_user.id, current_user.id)
+    return get_course_delete_impact(db, course_id, current_user.id)
+
+
+@router.delete("/admin/{course_id}", response_model=CourseDeleteImpact)
+def delete_course_endpoint(
+    course_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    _require_admin(current_user)
+    return delete_course(db, course_id, current_user.id, current_user.id)
 
 
 

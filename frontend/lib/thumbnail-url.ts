@@ -26,10 +26,12 @@ export function getCourseThumbnailPublicUrl(title: string, extension = 'png'): s
   return `${baseUrl.replace(/\/$/, '')}/storage/v1/object/public/${COURSE_THUMBNAILS_BUCKET}/${COURSES_FOLDER}/${basename}.${extension}`;
 }
 
-/** Prefer Supabase courses/ bucket image matched by title; fall back to stored URL. */
+/** Prefer stored thumbnail URL; fall back to title-based path in the public bucket. */
 export function resolveCourseThumbnailUrl(
   title: string,
   storedUrl?: string | null,
 ): string | null {
-  return getCourseThumbnailPublicUrl(title) ?? normalizeThumbnailUrl(storedUrl);
+  const normalized = normalizeThumbnailUrl(storedUrl);
+  if (normalized) return normalized;
+  return getCourseThumbnailPublicUrl(title);
 }

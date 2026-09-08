@@ -45,6 +45,7 @@ import {
   publishCourse,
   unpublishCourse,
   deleteCourse,
+  getCourseDeleteImpact,
   uploadCourseThumbnail,
 } from '@/lib/data-api';
 import { ApiError } from '@/lib/api-client';
@@ -54,8 +55,7 @@ import {
   invalidatePublicCoursesCache,
 } from '@/lib/courses-supabase';
 import { invalidateAdminAnalyticsCache } from '@/lib/admin-analytics-cache';
-import { invalidateArchivesCache } from '@/lib/archives-cache';
-import { Course } from '@/lib/types';
+import { Course, CourseDeleteImpact } from '@/lib/types';
 import { formatPriceForInput, parsePriceForApi } from '@/lib/price';
 import { normalizeCourseCategory } from '@/lib/course-categories';
 import { validateThumbnailFile } from '@/lib/thumbnail-validation';
@@ -94,6 +94,9 @@ export default function AdminCourseEditPage(_props: PageProps) {
   const [savingStatus, setSavingStatus] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleteImpact, setDeleteImpact] = useState<CourseDeleteImpact | null>(null);
+  const [deleteImpactLoading, setDeleteImpactLoading] = useState(false);
+  const [deletedSummary, setDeletedSummary] = useState<CourseDeleteImpact | null>(null);
   const deletedRef = useRef(false);
   const uploadInProgressRef = useRef(false);
   const realtimeToken = useSupabaseRealtimeToken();
@@ -326,23 +329,41 @@ export default function AdminCourseEditPage(_props: PageProps) {
     }
   };
 
+  const loadDeleteImpact = useCallback(async () => {
+    if (!course) return;
+    setDeleteImpactLoading(true);
+    setDeleteImpact(null);
+    setDeletedSummary(null);
+    try {
+      const impact = await getCourseDeleteImpact(course.id);
+      setDeleteImpact(impact);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load delete summary');
+      setDeleteDialogOpen(false);
+    } finally {
+      setDeleteImpactLoading(false);
+    }
+  }, [course]);
+
   const handleDelete = async () => {
     if (!course) return;
 
     setDeleting(true);
     setError('');
+    setDeletedSummary(deleteImpact);
     try {
-      await deleteCourse(course.id);
+      const removed = await deleteCourse(course.id);
+      setDeletedSummary(removed);
       deletedRef.current = true;
       invalidateAdminCoursesCache(course.instructor_id);
       invalidatePublicCoursesCache();
       invalidateAdminAnalyticsCache(course.instructor_id);
-      invalidateArchivesCache({ listType: 'course' });
       setDeleteDialogOpen(false);
       router.replace('/admin/courses');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to delete course');
       setDeleting(false);
+      setDeletedSummary(null);
     }
   };
 
@@ -441,7 +462,9 @@ export default function AdminCourseEditPage(_props: PageProps) {
           <AlertDialog
             open={deleteDialogOpen}
             onOpenChange={(open) => {
-              if (!deleting) setDeleteDialogOpen(open);
+              if (deleting) return;
+              setDeleteDialogOpen(open);
+              if (open) void loadDeleteImpact();
             }}
           >
             <AlertDialogTrigger asChild>
@@ -449,23 +472,72 @@ export default function AdminCourseEditPage(_props: PageProps) {
             </AlertDialogTrigger>
             <AlertDialogContent>
               <AlertDialogHeader>
-                <AlertDialogTitle>Delete this course?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  <strong>{course.title}</strong> will be archived (full snapshot saved for admin
-                  review) then removed from the catalog.
+                <AlertDialogTitle>Permanently delete this course?</AlertDialogTitle>
+                <AlertDialogDescription asChild>
+                  <div className="space-y-3 text-sm text-muted-foreground">
+                    <p>
+                      <strong className="text-foreground">{course.title}</strong> and all related
+                      data will be permanently removed. This cannot be undone.
+                    </p>
+                    {deleteImpactLoading ? (
+                      <p>Loading what will be deleted…</p>
+                    ) : deleteImpact ? (
+                      <>
+                        <div className="rounded-lg border border-destructive/25 bg-destructive/5 p-3 text-foreground">
+                          <p className="mb-2 font-medium text-destructive">Will be deleted:</p>
+                          <ul className="grid gap-1.5 text-sm">
+                            <li>{deleteImpact.enrolled_students} enrolled student(s)</li>
+                            <li>{deleteImpact.enrollments} enrollment record(s)</li>
+                            <li>{deleteImpact.lessons} lesson(s) across {deleteImpact.modules} module(s)</li>
+                            <li>{deleteImpact.reviews} review(s)</li>
+                            <li>{deleteImpact.announcements} announcement(s)</li>
+                            <li>{deleteImpact.certificates} certificate(s)</li>
+                          </ul>
+                        </div>
+                        <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/5 p-3 text-foreground">
+                          <p className="mb-2 font-medium text-emerald-600">Kept for accounting:</p>
+                          <ul className="grid gap-1.5 text-sm">
+                            <li>
+                              {deleteImpact.payments_preserved} payment record(s) ·{' '}
+                              {new Intl.NumberFormat('en-US', {
+                                style: 'currency',
+                                currency: 'USD',
+                              }).format(deleteImpact.revenue_preserved)}{' '}
+                              revenue
+                            </li>
+                          </ul>
+                          <p className="mt-2 text-xs text-muted-foreground">
+                            Payment history stays in your analytics. Stripe charges are not refunded.
+                          </p>
+                        </div>
+                      </>
+                    ) : null}
+                    {deleting && deletedSummary ? (
+                      <div className="rounded-lg border border-border/60 bg-muted/30 p-3 text-foreground">
+                        <p className="font-medium">Removing…</p>
+                        <ul className="mt-2 grid gap-1 text-sm">
+                          <li>Course content and enrollments</li>
+                          <li>
+                            Preserving {deletedSummary.payments_preserved} payment record(s) for
+                            accounting
+                          </li>
+                        </ul>
+                      </div>
+                    ) : null}
+                  </div>
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
                 <AlertDialogAction
                   className="bg-destructive text-white hover:bg-destructive/90"
-                  disabled={deleting}
+                  disabled={deleting || deleteImpactLoading || !deleteImpact}
                   onClick={(event) => {
                     event.preventDefault();
                     void handleDelete();
                   }}
                 >
-                  {deleting ? 'Deleting...' : 'Delete course'}
+                  {deleting ? 'Deleting…' : 'Delete everything'}
                 </AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>

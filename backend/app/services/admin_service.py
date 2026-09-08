@@ -1,5 +1,5 @@
 from sqlalchemy.orm import Session
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from typing import Dict, Any
 from uuid import UUID
 from app.models.course import Course
@@ -15,10 +15,19 @@ def get_admin_analytics(db: Session, instructor_id: UUID) -> Dict[str, Any]:
     total_courses = len(courses)
 
     if not course_ids:
+        total_revenue = (
+            db.query(func.sum(Payment.amount))
+            .filter(
+                Payment.instructor_id == instructor_id,
+                Payment.status == "completed",
+            )
+            .scalar()
+            or 0.0
+        )
         return {
             "total_courses": 0,
             "total_students": 0,
-            "total_revenue": 0.0,
+            "total_revenue": float(total_revenue),
         }
 
     # Get total students (unique enrollments across all courses)
@@ -29,12 +38,16 @@ def get_admin_analytics(db: Session, instructor_id: UUID) -> Dict[str, Any]:
         or 0
     )
 
-    # Get total revenue from payments
+    # Include completed payments for active and deleted courses.
     total_revenue = (
         db.query(func.sum(Payment.amount))
         .filter(
-            Payment.course_id.in_(course_ids),
             Payment.status == "completed",
+            or_(
+                Payment.instructor_id == instructor_id,
+                Payment.course_id.in_(course_ids),
+                Payment.deleted_course_id.in_(course_ids),
+            ),
         )
         .scalar()
         or 0.0

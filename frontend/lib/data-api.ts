@@ -5,6 +5,7 @@ import { getApiBaseUrl } from "./backend-health";
 import { ApiError } from "./auth-session";
 import {
   Course,
+  CourseDeleteImpact,
   Enrollment,
   Progress,
   LessonAnalytics,
@@ -666,9 +667,14 @@ export async function submitCourseReview(
   });
 }
 
-export async function deleteCourse(courseId: string): Promise<void> {
-  await apiFetch<void>(`/courses/admin/${courseId}`, {
+export async function getCourseDeleteImpact(courseId: string): Promise<CourseDeleteImpact> {
+  return apiFetch<CourseDeleteImpact>(`/courses/admin/${courseId}/delete-impact`, protectedFetch);
+}
+
+export async function deleteCourse(courseId: string): Promise<CourseDeleteImpact> {
+  return apiFetch<CourseDeleteImpact>(`/courses/admin/${courseId}`, {
     method: "DELETE",
+    ...protectedFetch,
   });
 }
 

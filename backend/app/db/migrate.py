@@ -396,6 +396,38 @@ def run_migrations() -> None:
         """,
         "CREATE INDEX IF NOT EXISTS idx_user_device_sessions_user ON user_device_sessions (user_id, last_seen_at DESC)",
         """
+        DO $$
+        DECLARE r RECORD;
+        BEGIN
+            FOR r IN (
+                SELECT conname
+                FROM pg_constraint
+                WHERE conrelid = 'payments'::regclass
+                  AND contype = 'f'
+                  AND pg_get_constraintdef(oid) LIKE '%course_id%'
+            ) LOOP
+                EXECUTE format('ALTER TABLE payments DROP CONSTRAINT %I', r.conname);
+            END LOOP;
+        END $$;
+        """,
+        """
+        ALTER TABLE payments
+        ADD CONSTRAINT payments_course_id_fkey
+        FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE SET NULL
+        """,
+        "ALTER TABLE payments ADD COLUMN IF NOT EXISTS instructor_id UUID REFERENCES users(id)",
+        "ALTER TABLE payments ADD COLUMN IF NOT EXISTS deleted_course_id UUID",
+        "ALTER TABLE payments ADD COLUMN IF NOT EXISTS course_title_snapshot TEXT",
+        "ALTER TABLE payments ALTER COLUMN course_id DROP NOT NULL",
+        """
+        UPDATE payments AS p
+        SET instructor_id = c.instructor_id,
+            course_title_snapshot = COALESCE(p.course_title_snapshot, c.title)
+        FROM courses AS c
+        WHERE p.course_id = c.id
+          AND (p.instructor_id IS NULL OR p.course_title_snapshot IS NULL)
+        """,
+        """
         CREATE TABLE IF NOT EXISTS video_playback_locks (
             user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
             holder_session_id UUID NOT NULL REFERENCES user_device_sessions(id) ON DELETE CASCADE,

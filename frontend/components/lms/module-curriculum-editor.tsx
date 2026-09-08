@@ -195,6 +195,7 @@ export function ModuleCurriculumEditor({
   const [savingChaptersId, setSavingChaptersId] = useState<string | null>(null);
   const [savingQuiz, setSavingQuiz] = useState(false);
   const [reorderingModules, setReorderingModules] = useState(false);
+  const [reorderingLessons, setReorderingLessons] = useState(false);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -284,6 +285,34 @@ export function ModuleCurriculumEditor({
 
     setQuizPanelOpen(false);
 
+  };
+
+  const handleLessonReorderComplete = async (lessons: LessonDraft[]) => {
+    if (!courseId) return;
+
+    const persistable = lessons.filter((lesson) => lesson.id);
+    if (persistable.length === 0) return;
+
+    setReorderingLessons(true);
+    try {
+      await reorderCourseContent(courseId, {
+        sections: modules
+          .filter((mod) => mod.id)
+          .map((mod, index) => ({ id: mod.id!, order_index: index })),
+        lessons: persistable.map((lesson, index) => ({
+          id: lesson.id!,
+          order_index: index,
+        })),
+      });
+      setSaveMsg('Lesson order saved');
+      setTimeout(() => setSaveMsg(''), 3000);
+      onPersisted?.();
+    } catch (err) {
+      setSaveMsg(err instanceof Error ? err.message : 'Failed to save lesson order');
+      setTimeout(() => setSaveMsg(''), 5000);
+    } finally {
+      setReorderingLessons(false);
+    }
   };
 
   const handleModuleDragEnd = async (event: DragEndEvent) => {
@@ -660,13 +689,15 @@ export function ModuleCurriculumEditor({
 
           courseId={courseId}
 
-          disabled={disabled}
+          disabled={disabled || reorderingLessons}
 
           uploading={uploading}
 
           onUploadingChange={onUploadingChange}
 
           onPersisted={onPersisted}
+
+          onLessonReorderComplete={courseId ? handleLessonReorderComplete : undefined}
 
           hideModeSelector
 

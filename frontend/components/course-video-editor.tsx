@@ -1,10 +1,28 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import Hls from 'hls.js';
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import {
   CheckCircle2,
   Circle,
+  GripVertical,
   Loader2,
   Plus,
   RotateCcw,
@@ -32,6 +50,51 @@ import {
   syncCourseContent,
   uploadVideoTus,
 } from '@/lib/data-api';
+
+function lessonSortableId(lesson: LessonDraft, index: number): string {
+  return lesson.id ?? `lesson-draft-${index}`;
+}
+
+function SortableLessonShell({
+  id,
+  disabled,
+  children,
+}: {
+  id: string;
+  disabled?: boolean;
+  children: (dragHandle: ReactNode) => ReactNode;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id,
+    disabled,
+  });
+
+  const dragHandle = (
+    <button
+      type="button"
+      className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground cursor-grab active:cursor-grabbing touch-none"
+      aria-label="Drag to reorder lesson"
+      {...attributes}
+      {...listeners}
+    >
+      <GripVertical className="h-4 w-4" />
+    </button>
+  );
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={{
+        transform: CSS.Transform.toString(transform),
+        transition,
+        zIndex: isDragging ? 10 : undefined,
+      }}
+      className={cn(isDragging && 'opacity-80')}
+    >
+      {children(dragHandle)}
+    </div>
+  );
+}
 
 export interface LessonDraft {
   id?: string;
@@ -499,6 +562,7 @@ interface LessonVideoRowProps {
   onLessonResourcesSaved?: (lessonId: string) => void;
   notesSaveError?: string;
   resourcesSaveError?: string;
+  dragHandle?: ReactNode;
 }
 
 function LessonVideoRow({
@@ -529,6 +593,7 @@ function LessonVideoRow({
   onLessonResourcesSaved,
   notesSaveError,
   resourcesSaveError,
+  dragHandle,
 }: LessonVideoRowProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const resumePollAssetRef = useRef<string | null>(null);
@@ -781,7 +846,10 @@ function LessonVideoRow({
   return (
     <div className="space-y-3 rounded-md border p-4">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-sm font-medium text-muted-foreground">{label}</span>
+        <div className="flex min-w-0 items-center gap-2">
+          {dragHandle}
+          <span className="text-sm font-medium text-muted-foreground truncate">{label}</span>
+        </div>
         {canRemove && (
           <Button
             type="button"
@@ -1019,6 +1087,7 @@ interface CourseVideoEditorProps {
     lessonPatch: LessonDraft
   ) => import('@/lib/data-api').CourseContentPayload;
   onPersistedCourse?: (course: import('@/lib/types').Course) => void;
+  onLessonReorderComplete?: (lessons: LessonDraft[]) => void | Promise<void>;
 }
 
 export function CourseVideoEditor({
@@ -1045,10 +1114,18 @@ export function CourseVideoEditor({
   onLessonNotesSaved,
   onLessonResourcesDirty,
   onLessonResourcesSaved,
+  onLessonReorderComplete,
 }: CourseVideoEditorProps) {
   const activeUploadsRef = useRef(0);
   const contentRef = useRef(value);
   contentRef.current = value;
+
+  const lessonSensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  );
+
+  const allowLessonReorder = hideModeSelector && value.lessons.length > 1;
 
   const isVideoTransferring = value.lessons.some(
     (lesson) =>
@@ -1115,6 +1192,76 @@ export function CourseVideoEditor({
     });
   };
 
+  const handleLessonDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+
+    const oldIndex = value.lessons.findIndex(
+      (lesson, index) => lessonSortableId(lesson, index) === active.id
+    );
+    const newIndex = value.lessons.findIndex(
+      (lesson, index) => lessonSortableId(lesson, index) === over.id
+    );
+    if (oldIndex < 0 || newIndex < 0) return;
+
+    const reordered = arrayMove(value.lessons, oldIndex, newIndex).map((lesson, i) => ({
+      ...lesson,
+      order_index: i,
+    }));
+
+    onChange((prev) => ({
+      ...prev,
+      lessons: reordered,
+    }));
+
+    void onLessonReorderComplete?.(reordered);
+  };
+
+  const lessonSortableIds = value.lessons.map((lesson, index) => lessonSortableId(lesson, index));
+  const reorderDisabled = disabled || uploading || activeUploadsRef.current > 0;
+
+  const renderLessonRow = (lesson: LessonDraft, index: number, dragHandle?: ReactNode) => (
+    <LessonVideoRow
+      key={lesson.id ?? `draft-${index}`}
+      lesson={lesson}
+      index={index}
+      dragHandle={dragHandle}
+      label={
+        lessonLabel
+          ? `${lessonLabel} ${index + 1}`
+          : value.video_mode === 'single'
+            ? 'Video'
+            : `Video ${index + 1}`
+      }
+      showDescription={hideModeSelector || value.video_mode === 'playlist'}
+      canRemove={(hideModeSelector || value.video_mode === 'playlist') && value.lessons.length > 1}
+      courseId={courseId}
+      getContent={getContent}
+      disabled={disabled}
+      isUploading={uploading || activeUploadsRef.current > 0}
+      onUpdate={(patch) => updateLesson(index, patch)}
+      onRemove={() => removeLesson(index)}
+      onUploadActivity={setUploadActivity}
+      onPersisted={onPersisted}
+      getModuleSyncPayload={getModuleSyncPayload}
+      onPersistedCourse={onPersistedCourse}
+      showLessonTimeline={showLessonTimeline}
+      showLessonLearning={showLessonLearning}
+      showLessonTitle={showLessonTitle}
+      onSaveLessonChapters={
+        onSaveLessonChapters ? (rowLesson) => onSaveLessonChapters(rowLesson, index) : undefined
+      }
+      savingChapters={savingChaptersLessonId === (lesson.id ?? `draft-${index}`)}
+      chaptersSaveError={lesson.id ? getChaptersSaveError?.(lesson.id) : undefined}
+      notesSaveError={lesson.id ? getNotesSaveError?.(lesson.id) : undefined}
+      resourcesSaveError={lesson.id ? getResourcesSaveError?.(lesson.id) : undefined}
+      onLessonNotesDirty={onLessonNotesDirty}
+      onLessonNotesSaved={onLessonNotesSaved}
+      onLessonResourcesDirty={onLessonResourcesDirty}
+      onLessonResourcesSaved={onLessonResourcesSaved}
+    />
+  );
+
   return (
     <div className="space-y-4 rounded-lg border p-4">
       <div className="space-y-2">
@@ -1158,54 +1305,32 @@ export function CourseVideoEditor({
       </Alert>
 
       <div className="space-y-4">
-        {value.lessons.map((lesson, index) => (
-          <LessonVideoRow
-            key={lesson.id ?? `draft-${index}`}
-            lesson={lesson}
-            index={index}
-            label={
-              lessonLabel
-                ? `${lessonLabel} ${index + 1}`
-                : value.video_mode === 'single'
-                  ? 'Video'
-                  : `Video ${index + 1}`
-            }
-            showDescription={hideModeSelector || value.video_mode === 'playlist'}
-            canRemove={(hideModeSelector || value.video_mode === 'playlist') && value.lessons.length > 1}
-            courseId={courseId}
-            getContent={getContent}
-            disabled={disabled}
-            isUploading={uploading || activeUploadsRef.current > 0}
-            onUpdate={(patch) => updateLesson(index, patch)}
-            onRemove={() => removeLesson(index)}
-            onUploadActivity={setUploadActivity}
-            onPersisted={onPersisted}
-            getModuleSyncPayload={getModuleSyncPayload}
-            onPersistedCourse={onPersistedCourse}
-            showLessonTimeline={showLessonTimeline}
-            showLessonLearning={showLessonLearning}
-            showLessonTitle={showLessonTitle}
-            onSaveLessonChapters={
-              onSaveLessonChapters
-                ? (lesson) => onSaveLessonChapters(lesson, index)
-                : undefined
-            }
-            savingChapters={savingChaptersLessonId === (lesson.id ?? `draft-${index}`)}
-            chaptersSaveError={
-              lesson.id ? getChaptersSaveError?.(lesson.id) : undefined
-            }
-            notesSaveError={
-              lesson.id ? getNotesSaveError?.(lesson.id) : undefined
-            }
-            resourcesSaveError={
-              lesson.id ? getResourcesSaveError?.(lesson.id) : undefined
-            }
-            onLessonNotesDirty={onLessonNotesDirty}
-            onLessonNotesSaved={onLessonNotesSaved}
-            onLessonResourcesDirty={onLessonResourcesDirty}
-            onLessonResourcesSaved={onLessonResourcesSaved}
-          />
-        ))}
+        {allowLessonReorder ? (
+          <>
+            <p className="text-xs text-muted-foreground">
+              Drag lessons by the handle to change their order in this module.
+            </p>
+            <DndContext
+              sensors={lessonSensors}
+              collisionDetection={closestCenter}
+              onDragEnd={handleLessonDragEnd}
+            >
+              <SortableContext items={lessonSortableIds} strategy={verticalListSortingStrategy}>
+                {value.lessons.map((lesson, index) => (
+                  <SortableLessonShell
+                    key={lessonSortableIds[index]}
+                    id={lessonSortableIds[index]}
+                    disabled={reorderDisabled}
+                  >
+                    {(dragHandle) => renderLessonRow(lesson, index, dragHandle)}
+                  </SortableLessonShell>
+                ))}
+              </SortableContext>
+            </DndContext>
+          </>
+        ) : (
+          value.lessons.map((lesson, index) => renderLessonRow(lesson, index))
+        )}
       </div>
 
       {(hideModeSelector || value.video_mode === 'playlist') && (

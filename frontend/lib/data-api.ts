@@ -490,6 +490,8 @@ export async function uploadVideoTus(
     const upload = new tus.Upload(file, {
       endpoint: session.upload_url,
       retryDelays: [0, 3000, 5000, 10000, 20000, 60000],
+      chunkSize: 6 * 1024 * 1024,
+      storeFingerprintForResuming: false,
       headers: {
         AuthorizationSignature: session.signature,
         AuthorizationExpire: String(session.expiration_time),
@@ -508,9 +510,7 @@ export async function uploadVideoTus(
       onSuccess: () => resolve(),
     });
 
-    // Start immediately — do not block on fingerprint lookup (was causing long stalls).
     upload.start();
-    void upload.findPreviousUploads().catch(() => undefined);
   });
 }
 

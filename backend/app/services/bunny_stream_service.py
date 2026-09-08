@@ -282,13 +282,13 @@ def map_bunny_video_status(raw_status: Any) -> str:
     if not isinstance(raw_status, int):
         return "pending_upload"
 
-    if raw_status == 4:
+    if raw_status == 4 or raw_status == 8:
         return "ready"
     if raw_status in {5, 6}:
         return "failed"
     if raw_status == 1:
         return "uploaded"
-    if raw_status in {0, 2, 3, 7, 8}:
+    if raw_status in {0, 2, 3, 7}:
         return "processing"
     return "pending_upload"
 

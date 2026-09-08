@@ -493,7 +493,7 @@ def get_stream_asset_status(
     current_user: User = Depends(get_current_active_user),
 ):
     _require_admin(current_user)
-    details = get_asset_details(asset_id)
+    details = get_asset_details(asset_id, bypass_cache=True)
     return StreamAssetStatusResponse(
         asset_id=details.video_id,
         status=_coerce_video_status(details.status),
@@ -508,7 +508,6 @@ def get_stream_asset_status(
 @router.post("/admin/videos/webhook", status_code=status.HTTP_204_NO_CONTENT)
 async def bunny_stream_webhook(
     request: Request,
-    background_tasks: BackgroundTasks,
     bunny_signature: str | None = Header(default=None, alias="X-BunnyStream-Signature"),
     bunny_signature_version: str | None = Header(
         default=None, alias="X-BunnyStream-Signature-Version"
@@ -532,7 +531,8 @@ async def bunny_stream_webhook(
     if not isinstance(payload, dict) or not payload.get("VideoGuid"):
         return
 
-    background_tasks.add_task(process_bunny_video_webhook, payload)
+    # Vercel serverless may terminate before BackgroundTasks finish.
+    process_bunny_video_webhook(payload)
 
 
 @router.get(

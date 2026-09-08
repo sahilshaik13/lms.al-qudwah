@@ -12,6 +12,7 @@ from app.services.analytics_cache_invalidate import invalidate_instructor_analyt
 from app.services.course_cache_invalidate import invalidate_course_caches
 from app.services.bunny_stream_service import (
     get_asset_details,
+    invalidate_video_cache,
     map_bunny_video_status,
     map_bunny_webhook_status,
     update_video,
@@ -53,6 +54,8 @@ def process_bunny_video_webhook(payload: dict[str, Any]) -> None:
     video_id = payload.get("VideoGuid")
     if not video_id:
         return
+
+    invalidate_video_cache(str(video_id))
 
     status_value = map_bunny_webhook_status(payload.get("Status"))
     duration_value = None

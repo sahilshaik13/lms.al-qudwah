@@ -18,5 +18,6 @@ export function ConditionalAnalytics() {
   usePageAnalytics();
 
   if (!enabled || process.env.NODE_ENV !== 'production') return null;
+  if (process.env.NEXT_PUBLIC_VERCEL_WEB_ANALYTICS !== 'true') return null;
   return <Analytics />;
 }

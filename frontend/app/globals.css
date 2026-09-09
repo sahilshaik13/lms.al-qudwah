@@ -345,7 +345,8 @@
     top: 0;
     left: 50%;
     transform: translateX(-50%);
-    width: 80vw;
+    width: min(80%, 48rem);
+    max-width: 100%;
     height: 40vh;
     background: radial-gradient(circle, rgba(126, 217, 158, 0.05) 0%, rgba(16, 21, 17, 0) 70%);
     pointer-events: none;

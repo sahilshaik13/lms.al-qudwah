@@ -59,7 +59,7 @@ export default function RootLayout({
           rel="stylesheet"
         />
       </head>
-      <body className="min-h-screen min-h-[100dvh] bg-background font-sans antialiased overflow-x-hidden">
+      <body className="min-h-screen min-h-[100dvh] bg-background font-sans antialiased">
         <AppProviders>{children}</AppProviders>
       </body>
     </html>

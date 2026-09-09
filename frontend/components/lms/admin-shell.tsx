@@ -103,7 +103,7 @@ export function AdminShell({ children, activeNav }: AdminShellProps) {
         </div>
       </header>
 
-      <div className="flex flex-1 pt-14 sm:pt-16 h-full">
+      <div className="flex min-w-0 flex-1 pt-14 sm:pt-16 h-full">
         <aside className="hidden md:flex flex-col bg-surface-container-low w-80 fixed left-0 top-14 sm:top-16 bottom-0 z-40 border-r border-surface-variant shadow-xl transition-all duration-200 ease-in-out overflow-y-auto">
           <nav className="flex flex-col gap-1 w-full flex-1 px-2 py-3">
             {NAV_ITEMS.map((item) => {
@@ -155,7 +155,7 @@ export function AdminShell({ children, activeNav }: AdminShellProps) {
           </div>
         </aside>
 
-        <main className="flex-1 px-4 md:px-margin-page py-stack-lg md:ml-80 w-full overflow-x-hidden bg-black">
+        <main className="min-w-0 flex-1 max-w-full px-4 md:px-margin-page py-stack-lg md:pl-80 bg-black">
           {children}
         </main>
       </div>
@@ -167,7 +167,7 @@ export function AdminShell({ children, activeNav }: AdminShellProps) {
         menuTitle="Admin menu"
       />
 
-      <footer className="relative z-10 hidden w-full items-center justify-between gap-3 border-t border-outline-variant bg-surface-container-lowest px-4 py-2 text-[11px] md:ml-80 md:flex md:px-6">
+      <footer className="relative z-10 hidden w-full max-w-full items-center justify-between gap-3 border-t border-outline-variant bg-surface-container-lowest px-4 py-2 text-[11px] md:flex md:pl-80 md:pr-6">
         <span className="shrink-0 font-text-mono uppercase tracking-wide text-primary">
           © {new Date().getFullYear()} Al-Qudwah
         </span>

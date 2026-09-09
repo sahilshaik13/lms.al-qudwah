@@ -118,8 +118,10 @@ export function StepReview({
         </div>
         <div className="p-padding-card flex flex-col gap-4 relative z-10">
           <div className="flex justify-between items-start gap-4">
-            <h3 className="font-text-xl text-text-xl text-on-surface leading-tight">{title}</h3>
-            <span className="font-text-mono text-text-mono bg-secondary-container/20 text-secondary border border-secondary/30 px-3 py-1 rounded-full whitespace-nowrap">
+            <h3 className="min-w-0 flex-1 truncate font-text-xl text-text-xl text-on-surface leading-tight">
+              {title}
+            </h3>
+            <span className="shrink-0 font-text-mono text-text-mono bg-secondary-container/20 text-secondary border border-secondary/30 px-3 py-1 rounded-full whitespace-nowrap">
               {priceLabel}
             </span>
           </div>
@@ -191,15 +193,15 @@ export function StepReview({
             <div className="w-11 h-6 bg-surface-container-highest rounded-full peer peer-checked:after:translate-x-full peer-disabled:opacity-50 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all border border-[#262626] peer-checked:bg-primary peer-disabled:peer-checked:bg-primary/50" />
           </label>
         </div>
-        <div className="flex items-center justify-between p-4 bg-surface-container border border-[#262626] rounded-lg">
-          <div className="flex flex-col">
+        <div className="flex items-start sm:items-center justify-between gap-4 p-4 bg-surface-container border border-[#262626] rounded-lg">
+          <div className="min-w-0 flex flex-col gap-1">
             <span className="font-text-base text-text-base text-on-surface">Show on Website</span>
             <span className="font-text-xs text-text-xs text-on-surface-variant">
               Display this course in the Al-Qudwah website classes section (published courses only)
             </span>
           </div>
           <label
-            className={`relative inline-flex items-center ${
+            className={`relative inline-flex shrink-0 items-center ${
               loading ? 'cursor-not-allowed' : 'cursor-pointer'
             }`}
           >

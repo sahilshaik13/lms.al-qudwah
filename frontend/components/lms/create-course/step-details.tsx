@@ -213,7 +213,7 @@ export function StepDetails({
           </div>
         )}
 
-        <div className="flex justify-end gap-4 pt-6 mt-8 border-t border-outline-variant">
+        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 sm:gap-4 pt-6 mt-8 border-t border-outline-variant">
           <ActionButton
             variant="outline"
             onClick={onCancel}

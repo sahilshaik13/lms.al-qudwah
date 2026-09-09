@@ -110,7 +110,7 @@ function SortableModuleTab({
       {...attributes}
       {...listeners}
       className={cn(
-        'px-4 py-2 rounded-full border text-sm font-medium transition-colors cursor-grab active:cursor-grabbing',
+        'max-w-[12rem] truncate px-4 py-2 rounded-full border text-sm font-medium transition-colors cursor-grab active:cursor-grabbing',
         isActive
           ? 'bg-primary text-on-primary border-primary'
           : 'bg-surface-container border-outline-variant text-on-surface-variant hover:border-primary/50'

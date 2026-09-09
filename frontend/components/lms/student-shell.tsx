@@ -180,7 +180,9 @@ export function StudentShell({ children, activeNav, signInReturnPath }: StudentS
           </div>
         </aside>
 
-        <main className="min-w-0 flex-1 max-w-full px-4 md:px-margin-page py-stack-lg md:pl-80 bg-black">
+        <div className="hidden md:block w-80 shrink-0" aria-hidden />
+
+        <main className="min-w-0 flex-1 px-4 py-stack-lg md:px-margin-page bg-black">
           {children}
         </main>
       </div>
@@ -191,7 +193,7 @@ export function StudentShell({ children, activeNav, signInReturnPath }: StudentS
         menuTitle={isGuest ? 'Browse' : 'Navigation'}
       />
 
-      <footer className="relative z-10 hidden w-full max-w-full items-center justify-between gap-3 border-t border-outline-variant bg-surface-container-lowest px-4 py-2 text-[11px] md:flex md:pl-80 md:pr-6">
+      <footer className="relative z-10 hidden w-full items-center justify-between gap-3 border-t border-outline-variant bg-surface-container-lowest px-4 py-2 text-[11px] md:flex md:ml-80 md:px-6">
         <span className="shrink-0 font-text-mono uppercase tracking-wide text-primary">
           © {new Date().getFullYear()} Al-Qudwah
         </span>

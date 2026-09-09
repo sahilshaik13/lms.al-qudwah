@@ -12,6 +12,30 @@ import { cn } from '@/lib/utils';
 
 const DAY_LABELS = ['', 'Mon', '', 'Wed', '', 'Fri', ''] as const;
 
+function HeatmapSkeleton() {
+  return (
+    <div className="space-y-3" aria-busy="true" aria-label="Loading learning activity">
+      <Skeleton className="h-3 w-40" />
+      <div className="flex gap-1 overflow-hidden">
+        <div className="flex w-6 shrink-0 flex-col gap-[3px] pt-0">
+          {DAY_LABELS.map((_, i) => (
+            <Skeleton key={i} className="h-[11px] w-4" />
+          ))}
+        </div>
+        <div className="flex gap-[3px]">
+          {Array.from({ length: 20 }).map((_, week) => (
+            <div key={week} className="flex flex-col gap-[3px]">
+              {Array.from({ length: 7 }).map((_, day) => (
+                <Skeleton key={day} className="h-[11px] w-[11px] rounded-[2px]" />
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 interface LearningHeatmapProps {
   data: LearningHeatmapResponse | null;
   loading?: boolean;
@@ -46,8 +70,8 @@ export function LearningHeatmap({ data, loading }: LearningHeatmapProps) {
         )}
       </div>
 
-      {loading && !data?.days.length ? (
-        <Skeleton className="h-[120px] w-full rounded-md" />
+      {loading ? (
+        <HeatmapSkeleton />
       ) : !data?.start_date || weeks.length === 0 ? (
         <p className="font-text-sm text-text-sm text-on-surface-variant py-8 text-center">
           {rangeLabel}
@@ -109,16 +133,18 @@ export function LearningHeatmap({ data, loading }: LearningHeatmapProps) {
         </div>
       )}
 
-      <div className="mt-4 flex justify-end items-center gap-[3px] font-text-xs text-[10px] text-on-surface-variant">
-        <span className="mr-1">Less</span>
-        {[0, 1, 2, 3, 4].map((level) => (
-          <div
-            key={level}
-            className={cn('w-[11px] h-[11px] rounded-[2px]', HEATMAP_LEVEL_CLASS[level])}
-          />
-        ))}
-        <span className="ml-1">More</span>
-      </div>
+      {!loading && (
+        <div className="mt-4 flex justify-end items-center gap-[3px] font-text-xs text-[10px] text-on-surface-variant">
+          <span className="mr-1">Less</span>
+          {[0, 1, 2, 3, 4].map((level) => (
+            <div
+              key={level}
+              className={cn('w-[11px] h-[11px] rounded-[2px]', HEATMAP_LEVEL_CLASS[level])}
+            />
+          ))}
+          <span className="ml-1">More</span>
+        </div>
+      )}
     </div>
   );
 }

@@ -604,7 +604,7 @@ export function CourseViewerShell({
         </div>
       </header>
 
-      <div className="flex-1 pt-14 pb-8 px-3 sm:px-5 md:px-6 lg:px-8 overflow-y-auto">
+      <div className="flex-1 pt-20 md:pt-24 pb-8 px-3 sm:px-5 md:px-6 lg:px-8 overflow-y-auto">
         <div className="w-full max-w-[100rem] mx-auto space-y-8">
           {mode === 'student' ? <CourseAnnouncementBanner courseId={courseId} /> : null}
           <div className="rounded-2xl border border-surface-variant bg-surface-container-low overflow-hidden">

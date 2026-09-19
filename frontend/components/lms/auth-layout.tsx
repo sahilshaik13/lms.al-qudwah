@@ -15,7 +15,7 @@ export function AuthLayout({ children, title, subtitle }: AuthLayoutProps) {
       <div className="absolute bottom-0 left-0 w-80 h-80 bg-secondary/5 rounded-full blur-3xl pointer-events-none" />
 
       <header className="relative z-10 flex justify-center pt-8 pb-6 sm:pt-12 sm:pb-8">
-        <BrandLogo href="/courses" />
+        <BrandLogo href="/courses" size="auth" />
       </header>
 
       <main className="relative z-10 flex-1 flex items-start justify-center px-4 pb-8 sm:pb-12">

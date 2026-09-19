@@ -1,23 +1,30 @@
+import Image from 'next/image';
 import Link from 'next/link';
-import { MaterialIcon } from '@/components/lms/material-icon';
 import { cn } from '@/lib/utils';
 
 interface BrandLogoProps {
   href?: string;
   className?: string;
-  showIcon?: boolean;
+  size?: 'nav' | 'auth';
 }
 
-/** Matches stitch: auto_awesome + font-text-mono text-text-xl */
-export function BrandLogo({ href = '/', className, showIcon = true }: BrandLogoProps) {
+const SIZE_CLASSES = {
+  nav: 'h-8 w-auto max-w-[9.5rem] sm:h-9 sm:max-w-[11.5rem]',
+  auth: 'h-10 w-auto max-w-[12rem] sm:h-11 sm:max-w-[14rem]',
+};
+
+/** Shared Al-Qudwah wordmark used across LMS shells and auth. */
+export function BrandLogo({ href = '/', className, size = 'nav' }: BrandLogoProps) {
   const content = (
-    <div className={cn('flex items-center gap-stack-sm', className)}>
-      {showIcon && (
-        <MaterialIcon name="auto_awesome" filled className="text-primary" size={24} />
-      )}
-      <h1 className="font-text-mono text-text-xl text-primary tracking-tighter">
-        Al-Qudwah
-      </h1>
+    <div className={cn('flex items-center', className)}>
+      <Image
+        src="/al-qudwah-logo.png"
+        alt="Al-Qudwah"
+        width={1983}
+        height={793}
+        className={cn('object-contain object-left', SIZE_CLASSES[size])}
+        priority
+      />
     </div>
   );
 
